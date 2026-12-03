@@ -294,8 +294,8 @@ uint32_t DEBUG_CE_DEST_RING_READ_IDX_GET(struct hif_softc *scn,
 #ifdef WLAN_64BIT_DATA_SUPPORT
 #define VADDR_FOR_CE(scn, CE_ctrl_addr)\
 	(((uint64_t *)((scn)->vaddr_rri_on_ddr)) + COPY_ENGINE_ID(CE_ctrl_addr))
-#define SRRI_FROM_DDR_ADDR(addr) ((*(addr)) & 0xFFFF)
-#define DRRI_FROM_DDR_ADDR(addr) (((*(addr)) >> 32) & 0xFFFF)
+#define SRRI_FROM_DDR_ADDR(addr) ((uint32_t)((*(addr)) & 0xFFFF))
+#define DRRI_FROM_DDR_ADDR(addr) ((uint32_t)(((*(addr)) >> 32) & 0xFFFF))
 #else
 #define VADDR_FOR_CE(scn, CE_ctrl_addr)\
 	(((uint32_t *)((scn)->vaddr_rri_on_ddr)) + COPY_ENGINE_ID(CE_ctrl_addr))
