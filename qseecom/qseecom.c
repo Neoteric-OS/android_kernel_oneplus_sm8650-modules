@@ -559,12 +559,15 @@ static int __qseecom_scm_call2_locked(uint32_t smc_id, struct qseecom_scm_desc *
 {
 	int ret = 0;
 	unsigned long tz_busy_timeout = msecs_to_jiffies(TZ_BUSY_TIMEOUT_MSECS);
+	unsigned int saved_nofreeze;
 
 	if (!desc) {
 		pr_err("Invalid buffer pointer\n");
 		return -EINVAL;
 	}
 
+	saved_nofreeze = current->flags & PF_NOFREEZE;
+	current->flags |= PF_NOFREEZE;
 	do {
 		ret = qcom_scm_qseecom_call(smc_id, desc, false);
 		if (ret != -EBUSY && desc->ret[0] != -QSEE_RESULT_FAIL_APP_BUSY) {
@@ -592,7 +595,7 @@ static int __qseecom_scm_call2_locked(uint32_t smc_id, struct qseecom_scm_desc *
 			/* interrupted or error */
 			else if (ret < 0){
 				pr_err("Waiting for TZ free is interrupted");
-				return ret;
+				break;
 			} else {
 				/* timed out */
 				tz_busy_timeout = 0;
@@ -606,6 +609,10 @@ static int __qseecom_scm_call2_locked(uint32_t smc_id, struct qseecom_scm_desc *
 		}
 		pr_info_ratelimited("re-sending syscall with TZ busy");
 	} while (true);
+	if (!saved_nofreeze) {
+		current->flags &= ~PF_NOFREEZE;
+		try_to_freeze();
+	}
 	return ret;
 }
 
