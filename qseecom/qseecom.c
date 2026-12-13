@@ -609,10 +609,9 @@ static int __qseecom_scm_call2_locked(uint32_t smc_id, struct qseecom_scm_desc *
 		}
 		pr_info_ratelimited("re-sending syscall with TZ busy");
 	} while (true);
-	if (!saved_nofreeze) {
+	/* The caller still owns app_access_lock when this function returns. */
+	if (!saved_nofreeze)
 		current->flags &= ~PF_NOFREEZE;
-		try_to_freeze();
-	}
 	return ret;
 }
 
