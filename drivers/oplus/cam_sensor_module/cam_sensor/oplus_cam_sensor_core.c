@@ -892,21 +892,25 @@ int cam_sensor_read_uniqueid(struct cam_sensor_ctrl_t *s_ctrl, void *arg)
 		return -1;
 	}
 
-        regsettings = vzalloc(cmd->size);
-	if(regsettings != NULL)
-	{
-		memset(regsettings, 0, cmd->size);
+	if (!cmd->size || cmd->size > (MAX_UNIQUE_ID_LENGTH * sizeof(*regsettings)) ||
+	    cmd->reserved > (cmd->size / sizeof(*regsettings))) {
+		CAM_ERR(CAM_SENSOR, "invalid uniqueid size %u reserved %u",
+			cmd->size, cmd->reserved);
+		return -EINVAL;
 	}
-	else
+
+        regsettings = vzalloc(cmd->size);
+	if (regsettings == NULL)
 	{
 		CAM_ERR(CAM_SENSOR, "cam_sensor_read_uniqueid regsettings is null ");
-		return -1;
+		return -ENOMEM;
 	}
 
 	if (copy_from_user(regsettings, u64_to_user_ptr(cmd->handle), cmd->size))
 	{
 		CAM_ERR(CAM_SENSOR, "copy_from_user failed ");
-		rc = -1;
+		vfree(regsettings);
+		return -EFAULT;
 	}
 
 	/* Power up and probe sensor */
@@ -940,9 +944,9 @@ int cam_sensor_read_uniqueid(struct cam_sensor_ctrl_t *s_ctrl, void *arg)
 		{
 			CAM_ERR(CAM_EEPROM, "regsettingsUnsupported operation %d", regsettings[i].operation);
 		}
-		if(regsettings[i].delay > 0)
+		if (regsettings[i].delay > 0)
 		{
-			mdelay(regsettings[i].delay);
+			msleep(min_t(uint32_t, regsettings[i].delay, 100));
 		}
 		if(rc < 0){
 			CAM_ERR(CAM_SENSOR, "Error on 0x%x, operation",
@@ -951,10 +955,10 @@ int cam_sensor_read_uniqueid(struct cam_sensor_ctrl_t *s_ctrl, void *arg)
 		}
 	}
 	CAM_ERR(CAM_SENSOR, " uniqueid %s",uniqueid);
-	if (copy_to_user((void __user *) cmd->handle + cmd->size, uniqueid, MAX_UNIQUE_ID_LENGTH))
+	if (copy_to_user(u64_to_user_ptr(cmd->handle + cmd->size), uniqueid, MAX_UNIQUE_ID_LENGTH))
 	{
 		CAM_ERR(CAM_SENSOR, "uniqueid copy_to_user failed ");
-		rc = -1;
+		rc = -EFAULT;
 	}
 
 	if (regsettings != NULL)
@@ -1152,7 +1156,7 @@ int sensor_burst_write(struct cam_sensor_ctrl_t *s_ctrl)
 	int current_addrtype = DataTypeWord;//2
 	int current_datatype = DataTypeByte;//1
 	uint32_t current_delay = 0;
-	static struct cam_sensor_i2c_reg_array *i2c_write_setting_gl = NULL;
+	struct cam_sensor_i2c_reg_array *i2c_write_setting_gl = NULL;
 	struct cam_sensor_i2c_reg_setting i2c_write;
 	int opreation_type = CCI_WRITE;
 	int addrtype = DataTypeWord;//2
@@ -1358,8 +1362,8 @@ int cam_sensor_power_up_advance(struct cam_sensor_ctrl_t *s_ctrl)
 {
 	int rc = 0;
 	bool skipPowerUp = false;
-	mutex_lock(&(s_ctrl->sensor_initsetting_mutex));
 	mutex_lock(&(s_ctrl->sensor_power_state_mutex));
+	mutex_lock(&(s_ctrl->sensor_initsetting_mutex));
 
 	if(s_ctrl->sensor_power_state == CAM_SENSOR_POWER_OFF)
 	{
@@ -1393,8 +1397,8 @@ int cam_sensor_power_up_advance(struct cam_sensor_ctrl_t *s_ctrl)
 	{
 		CAM_INFO(CAM_SENSOR, "sensor have power up!");
 	}
-	mutex_unlock(&(s_ctrl->sensor_power_state_mutex));
 	mutex_unlock(&(s_ctrl->sensor_initsetting_mutex));
+	mutex_unlock(&(s_ctrl->sensor_power_state_mutex));
 	return rc;
 }
 
@@ -1453,7 +1457,12 @@ int cam_sensor_start(struct cam_sensor_ctrl_t *s_ctrl, void *arg)
 
 	if (!s_ctrl || !cmd) {
 		CAM_ERR(CAM_SENSOR, "cam_sensor_start s_ctrl or arg is null ");
-		return -1;
+		return -EINVAL;
+	}
+	if (cmd->size != sizeof(struct cam_oem_initsettings)) {
+		CAM_ERR(CAM_SENSOR, "invalid initsettings size %u (expected %zu)",
+			cmd->size, sizeof(struct cam_oem_initsettings));
+		return -EINVAL;
 	}
 	initsettings = vzalloc(sizeof(struct cam_oem_initsettings));
 	if (initsettings == NULL) {
@@ -1494,21 +1503,16 @@ int cam_sensor_start(struct cam_sensor_ctrl_t *s_ctrl, void *arg)
 			m_support_burst = TRUE;
 		}
 	}
-	s_ctrl->sensor_init_setting.addr_type = initsettings->addr_type;
-	s_ctrl->sensor_init_setting.data_type = initsettings->data_type;
-	s_ctrl->sensor_init_setting.size = initsettings->size;
-	s_ctrl->is_surpport_wr_burst = m_support_burst;
-
-	if (initsettings != NULL)
-	{
-		vfree(initsettings);
-		initsettings = NULL;
-	}
-	s_ctrl->sensor_init_setting.reg_setting = reg_setting;
-
+	mutex_lock(&(s_ctrl->cam_sensor_mutex));
 	mutex_lock(&(s_ctrl->sensor_power_state_mutex));
-	if(s_ctrl->sensor_power_state == CAM_SENSOR_POWER_OFF)
+	if (s_ctrl->sensor_power_state == CAM_SENSOR_POWER_OFF)
 	{
+		s_ctrl->sensor_init_setting.addr_type = initsettings->addr_type;
+		s_ctrl->sensor_init_setting.data_type = initsettings->data_type;
+		s_ctrl->sensor_init_setting.size = initsettings->size;
+		s_ctrl->is_surpport_wr_burst = m_support_burst;
+		s_ctrl->sensor_init_setting.reg_setting = reg_setting;
+
 		s_ctrl->sensor_open_thread = kthread_run(sensor_start_thread, s_ctrl, s_ctrl->device_name);
 		if (IS_ERR_OR_NULL(s_ctrl->sensor_open_thread))
 		{
@@ -1527,9 +1531,18 @@ int cam_sensor_start(struct cam_sensor_ctrl_t *s_ctrl, void *arg)
 	else
 	{
 		CAM_INFO(CAM_SENSOR, "sensor have power up");
+		kfree(reg_setting);
+		reg_setting = NULL;
 	}
 
 	mutex_unlock(&(s_ctrl->sensor_power_state_mutex));
+	mutex_unlock(&(s_ctrl->cam_sensor_mutex));
+
+	if (initsettings != NULL)
+	{
+		vfree(initsettings);
+		initsettings = NULL;
+	}
 
 	return rc;
 }
@@ -1589,7 +1602,7 @@ int32_t post_cam_sensor_driver_cmd(struct cam_sensor_ctrl_t *s_ctrl,
 			break;
 		}
 		case CAM_OEM_IO_CMD : {
-			cam_sensor_start(s_ctrl, arg);
+			rc = cam_sensor_start(s_ctrl, arg);
 			break;
 		}
 		case CAM_GET_DPC_DATA: {
@@ -1808,7 +1821,7 @@ int cam_sensor_read_qsc(struct cam_sensor_ctrl_t *s_ctrl)
 		{
 			CAM_ERR(CAM_SENSOR,"kzalloc data failed");
 			s_ctrl->sensor_qsc_setting.read_qsc_success = false;
-			return rc;
+			return -ENOMEM;
 		}
 		temp_slave_id = s_ctrl->io_master_info.cci_client->sid;
 		s_ctrl->io_master_info.cci_client->sid = (s_ctrl->sensor_qsc_setting.eeprom_slave_addr >> 1);
@@ -1834,7 +1847,7 @@ int cam_sensor_read_qsc(struct cam_sensor_ctrl_t *s_ctrl)
 				CAM_ERR(CAM_SENSOR,"allocate qsc data failed");
 				s_ctrl->sensor_qsc_setting.read_qsc_success = false;
 				kfree(data);
-				return rc;
+				return -ENOMEM;
 			}
 		}
 

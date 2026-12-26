@@ -146,13 +146,13 @@ int32_t oplus_cam_actuator_construct_default_power_setting(
 	}
 
 	power_info->power_down_setting[pwr_down_count].seq_type = SENSOR_VAF;
-	power_info->power_down_setting[pwr_down_count].seq_val = CAM_VIO;
+	power_info->power_down_setting[pwr_down_count].seq_val = CAM_VAF;
 	power_info->power_down_setting[pwr_down_count].config_val = 0;
 	power_info->power_down_setting[pwr_down_count].delay = 1;
 	pwr_down_count++;
 
 	power_info->power_down_setting[pwr_down_count].seq_type = SENSOR_VIO;
-	power_info->power_down_setting[pwr_down_count].seq_val = CAM_VAF;
+	power_info->power_down_setting[pwr_down_count].seq_val = CAM_VIO;
 	power_info->power_down_setting[pwr_down_count].config_val = 0;
 	power_info->power_down_setting[pwr_down_count].delay = 0;
 	pwr_down_count++;
@@ -205,7 +205,7 @@ int actuator_power_down_thread(void *arg)
 		}
 	}
 
-	//down(&a_ctrl->actuator_sem);
+	mutex_lock(&(a_ctrl->actuator_mutex));
 
 	CAM_INFO(CAM_ACTUATOR,"actuator_power_down_thread start ");
 	camera_io_dev_read(&(a_ctrl->io_master_info), AK7316_DAC_ADDR, &read_val,
@@ -246,18 +246,16 @@ int actuator_power_down_thread(void *arg)
 
 free_power_settings:
 	rc = oplus_cam_actuator_power_down(a_ctrl);
-	if (rc < 0) {
+	if (rc < 0)
 		CAM_ERR(CAM_ACTUATOR, "Actuator Power down failed");
-	} else {
-		kfree(power_info->power_setting);
-		kfree(power_info->power_down_setting);
-		power_info->power_setting = NULL;
-		power_info->power_down_setting = NULL;
-		power_info->power_setting_size = 0;
-		power_info->power_down_setting_size = 0;
-	}
+	kfree(power_info->power_setting);
+	kfree(power_info->power_down_setting);
+	power_info->power_setting = NULL;
+	power_info->power_down_setting = NULL;
+	power_info->power_setting_size = 0;
+	power_info->power_down_setting_size = 0;
 	CAM_INFO(CAM_ACTUATOR, "actuator_power_down_thread exit");
-//	up(&a_ctrl->actuator_sem);
+	mutex_unlock(&(a_ctrl->actuator_mutex));
 	return rc;
 }
 

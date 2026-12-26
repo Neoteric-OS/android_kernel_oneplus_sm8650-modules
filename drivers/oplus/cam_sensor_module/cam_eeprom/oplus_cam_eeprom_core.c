@@ -275,11 +275,9 @@ int oplus_cam_eeprom_read_memory(struct cam_eeprom_ctrl_t *e_ctrl,
 	int                                i,m,size,read_size;
 	uint32_t                           data[32]={0};
 
-	if(j>0) {
-		size=emap[j-1].mem.valid_size;
-	} else {
-		size=0;
-	}
+	size = 0;
+	for (i = 0; i < j; i++)
+		size += emap[i].mem.valid_size;
 
 	for(i=0;i<((emap[j].mem.valid_size/4)/32+1);i++) {
 		if((i==(emap[j].mem.valid_size/4)/32)&&(((emap[j].mem.valid_size/4)%32)!=0)) {
@@ -319,7 +317,7 @@ int32_t EEPROM_Fm24c256eWrite(struct cam_eeprom_ctrl_t *e_ctrl,
 	struct cam_sensor_i2c_reg_setting  i2c_reg_settings;
 	uint32_t    m_eeprom_size = 0;
 	struct cam_sensor_i2c_reg_array    *i2c_reg_arrays
-		= (struct cam_sensor_i2c_reg_array *)kmalloc((sizeof(struct cam_sensor_i2c_reg_array) * SEMCO_EEPROM_PACK_SIZE),
+		= kcalloc(SEMCO_EEPROM_PACK_SIZE, sizeof(struct cam_sensor_i2c_reg_array),
 			GFP_KERNEL);
 	if ( i2c_reg_arrays == NULL ) {
 		CAM_ERR(CAM_EEPROM, "failed to allocate memory!!!!");
@@ -381,7 +379,7 @@ int32_t EEPROM_Fm24c256eWrite(struct cam_eeprom_ctrl_t *e_ctrl,
 			rc = camera_io_dev_write_continuous(&e_ctrl->io_master_info, &i2c_reg_settings, 1);
 			if (rc) {
 				CAM_ERR(CAM_EEPROM, "eeprom write failed rc %d", rc);
-				return rc;
+				goto exit;
 			}
 		}
 
@@ -407,13 +405,10 @@ int32_t EEPROM_Fm24c256eWrite(struct cam_eeprom_ctrl_t *e_ctrl,
 		e_ctrl->io_master_info.cci_client->sid = 0xA2 >> 1;
 	}
 
+exit:
 	CAM_INFO(CAM_EEPROM, "calibDataSize exit!!!, rc: %d", rc);
-	if (i2c_reg_arrays != NULL ) {
-		kfree(i2c_reg_arrays);
-		i2c_reg_arrays = NULL;
-	}
-
-	return( 0 );
+	kfree(i2c_reg_arrays);
+	return rc;
 }
 
 int32_t EEPROM_Sem1217sWrite(struct cam_eeprom_ctrl_t *e_ctrl,
@@ -494,17 +489,19 @@ int32_t EEPROM_Sem1217sWrite(struct cam_eeprom_ctrl_t *e_ctrl,
 		cam_write_eeprom->baseAddr,
 		cam_write_eeprom->calibData[0]);
 
-	m_eeprom_size = (cam_write_eeprom->calibDataSize / WRITE_SEM1217_EEPROM_MAX_LENGTH + 1) * WRITE_SEM1217_EEPROM_MAX_LENGTH;
-	for(i = cam_write_eeprom->calibDataSize; i < m_eeprom_size; i++) {
-		cam_write_eeprom->calibData[i] = 0xFF;
+	if (cam_write_eeprom->calibDataSize > CALIB_DATA_LENGTH) {
+		CAM_ERR(CAM_EEPROM, "invalid calibDataSize %u", cam_write_eeprom->calibDataSize);
+		return -EINVAL;
 	}
+	m_eeprom_size = ALIGN(cam_write_eeprom->calibDataSize, WRITE_SEM1217_EEPROM_MAX_LENGTH);
 
 	for (i = 0; i < m_eeprom_size;) {
 		i2c_reg_settings.size = 0;
 		star_addr = (cam_write_eeprom->baseAddr + i);
 		for (j = 0; j < WRITE_SEM1217_EEPROM_MAX_LENGTH && i < m_eeprom_size; j++) {
 			i2c_reg_arrays[j].reg_addr = star_addr + WRITE_SEM1217_EEPROM_BASE_ADDRESS;
-			i2c_reg_arrays[j].reg_data = cam_write_eeprom->calibData[i];
+			i2c_reg_arrays[j].reg_data = (i < cam_write_eeprom->calibDataSize) ?
+				cam_write_eeprom->calibData[i] : 0xFF;
 			i2c_reg_arrays[j].delay = 0;
 			i2c_reg_settings.size++;
 			i++;
