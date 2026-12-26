@@ -187,8 +187,8 @@ QDF_STATUS reg_process_ch_avoid_event(struct wlan_objmgr_psoc *psoc,
 	}
 
 	if (reg_check_coex_unsafe_nb_user_prefer(psoc)) {
-		reg_err("skipping LTE Coex unsafe channel change");
-		return QDF_STATUS_E_FAILURE;
+		reg_debug("skipping LTE Coex unsafe channel change");
+		return QDF_STATUS_SUCCESS;
 	}
 
 	if (CH_AVOID_RULE_DO_NOT_RESTART ==
