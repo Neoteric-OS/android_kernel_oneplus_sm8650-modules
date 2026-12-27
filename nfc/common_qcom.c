@@ -122,6 +122,7 @@ int nfc_ldo_config(struct device *dev, struct nfc_dev *nfc_dev)
 	if (ret < 0) {
 		pr_err("NxpDrv: %s: LDO voting failed, ret = %d\n", __func__, ret);
 		regulator_put(nfc_dev->reg);
+		nfc_dev->reg = NULL;
 	}
 	return ret;
 }
@@ -171,10 +172,14 @@ int nfc_clock_select(struct nfc_dev *nfc_dev)
 {
 	int r = 0;
 
-	nfc_dev->s_clk = clk_get(&nfc_dev->i2c_dev.client->dev, "nfc_ref_clk");
-
-	if (IS_ERR(nfc_dev->s_clk))
-		return PTR_ERR(nfc_dev->s_clk);
+	if (!nfc_dev->s_clk) {
+		nfc_dev->s_clk = clk_get(&nfc_dev->i2c_dev.client->dev, "nfc_ref_clk");
+		if (IS_ERR(nfc_dev->s_clk)) {
+			r = PTR_ERR(nfc_dev->s_clk);
+			nfc_dev->s_clk = NULL;
+			return r;
+		}
+	}
 
 	if (!nfc_dev->clk_run)
 		r = clk_prepare_enable(nfc_dev->s_clk);
@@ -198,6 +203,8 @@ int nfc_clock_deselect(struct nfc_dev *nfc_dev)
 			clk_disable_unprepare(nfc_dev->s_clk);
 			nfc_dev->clk_run = false;
 		}
+		clk_put(nfc_dev->s_clk);
+		nfc_dev->s_clk = NULL;
 		return 0;
 	}
 	return r;

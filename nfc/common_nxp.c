@@ -211,7 +211,8 @@ static enum chip_types get_nfcc_chip_type(struct nfc_dev *nfc_dev)
 		goto err_disable_intr;
 	}
 
-	if (rsp[0] == NCI_NTF) {
+	if (rsp[0] == NCI_NTF && rsp[NCI_PAYLOAD_LEN_IDX] >= 3 &&
+	    (NCI_HDR_LEN + rsp[NCI_PAYLOAD_LEN_IDX]) <= MAX_NCI_BUFFER_SIZE) {
 		/* read version info from NCI Reset Notification */
 		rom_version = rsp[NCI_HDR_LEN + rsp[NCI_PAYLOAD_LEN_IDX] - 3];
 		major_version = rsp[NCI_HDR_LEN + rsp[NCI_PAYLOAD_LEN_IDX] - 2];
