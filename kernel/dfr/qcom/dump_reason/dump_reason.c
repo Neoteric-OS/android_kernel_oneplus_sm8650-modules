@@ -225,7 +225,7 @@ static ssize_t minidump_rus_read(struct file *file, char __user *buf, size_t cou
 	} else {
 		len = 0;
 	}
-	if (copy_to_user(buf, page, (len < count ? len : count))) {
+	if (copy_to_user(buf, page + *off, (len < count ? len : count))) {
 		return -EFAULT;
 	}
 	*off += len < count ? len : count;
@@ -271,7 +271,7 @@ static int __init dump_reason_init(void)
 	dump_reason_init_callstack();
 	minidump_smem_init();
 
-	pde = proc_create("minidump_rus", 0666, NULL, &minidump_rus_fops);
+	pde = proc_create("minidump_rus", 0640, NULL, &minidump_rus_fops);
 	if (IS_ERR_OR_NULL(pde)) {
 		pr_err("%s: minidump_rus register failed\n", __func__);
 	}

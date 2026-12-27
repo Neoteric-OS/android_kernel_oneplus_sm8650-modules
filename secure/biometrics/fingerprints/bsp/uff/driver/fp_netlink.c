@@ -76,15 +76,21 @@ static void fp_nl_data_ready(struct sk_buff *__skb)
     struct sk_buff *skb;
     struct nlmsghdr *nlh;
     char str[MAX_USER_TO_KERNEL_MSGSIZE];
-    skb = skb_get(__skb); // why set input param to local param?
+    int payload_len;
+
+    skb = skb_get(__skb);
     if (skb->len >= NLMSG_SPACE(0)) {
         nlh = nlmsg_hdr(skb);
-        if (nlh != NULL) {
-            memcpy(str, NLMSG_DATA(nlh), sizeof(str));
-            g_pid = nlh->nlmsg_pid;
+        if (nlh != NULL && nlh->nlmsg_len >= NLMSG_HDRLEN &&
+            skb->len >= nlh->nlmsg_len) {
+            payload_len = min_t(int, nlmsg_len(nlh), sizeof(str) - 1);
+            if (payload_len > 0)
+                memcpy(str, NLMSG_DATA(nlh), payload_len);
+            str[max(payload_len, 0)] = '\0';
+            g_pid = NETLINK_CB(skb).portid ? NETLINK_CB(skb).portid : nlh->nlmsg_pid;
         }
-        kfree_skb(skb);
     }
+    kfree_skb(skb);
 }
 
 void fp_sendnlmsg(int module, int event, void *data, unsigned int size)
@@ -108,7 +114,7 @@ void fp_sendnlmsg(int module, int event, void *data, unsigned int size)
         return;
     }
 
-    if (!nl_sk || !g_pid) {
+    if (!nl_sk || g_pid <= 0) {
         pr_err("%s, nl_sk is null or g_pid:%d\n", __func__, g_pid);
         return;
     }
@@ -123,19 +129,21 @@ void fp_sendnlmsg(int module, int event, void *data, unsigned int size)
     }
 
     nlh = nlmsg_put(skb_1, 0, 0, 0, MAX_KERNEL_TO_USER_MSGSIZE, 0);
+    if (!nlh) {
+        kfree_skb(skb_1);
+        return;
+    }
 
     NETLINK_CB(skb_1).portid = 0;
     NETLINK_CB(skb_1).dst_group = 0;
 
-    if (nlh != NULL) {
-        pr_debug("%s, event_change:%d - %d, out_size:%d\n", __func__, event, g_fingerprint_msg.event, g_fingerprint_msg.out_size);
-        pr_info("%s, module:%d, event:%d\n", __func__, g_fingerprint_msg.module, g_fingerprint_msg.event);
-        memcpy(NLMSG_DATA(nlh), &g_fingerprint_msg, sizeof(struct fingerprint_message_t));
-    }
+    pr_debug("%s, event_change:%d - %d, out_size:%d\n", __func__, event, g_fingerprint_msg.event, g_fingerprint_msg.out_size);
+    pr_info("%s, module:%d, event:%d\n", __func__, g_fingerprint_msg.module, g_fingerprint_msg.event);
+    memcpy(NLMSG_DATA(nlh), &g_fingerprint_msg, sizeof(struct fingerprint_message_t));
 
     ret = netlink_unicast(nl_sk, skb_1, g_pid, MSG_DONTWAIT);
-    if (!ret) {
-        pr_err("%s, send msg from kernel to userspace failed ret 0x%x\n", __func__, ret);
+    if (ret < 0) {
+        pr_err("%s, send msg from kernel to userspace failed ret %d\n", __func__, ret);
     }
 }
 

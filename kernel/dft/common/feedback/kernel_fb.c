@@ -259,7 +259,7 @@ static int fb_reboot_check(struct notifier_block *nb,
 	if(cmd != NULL) {
 		for (i = 0; i < ARRAY_SIZE(fb_reasons); ++i) {
 			if (strstr(cmd, fb_reasons[i])) {
-				panic(cmd);
+				panic("%s", (const char *)cmd);
 			}
 		}
 	}
@@ -636,9 +636,10 @@ bsp_kevent_wq = create_singlethread_workqueue("bsp_kevent_wq");
 
 	g_pkts->flush_task = kthread_create(fb_flush_thread, g_pkts, "fb_flush");
 
-	if (!g_pkts->flush_task) {
+	if (IS_ERR(g_pkts->flush_task)) {
 		pr_err("failed to kthread_create fb_flush\n");
-		ret =  -ENODEV;
+		ret = PTR_ERR(g_pkts->flush_task);
+		g_pkts->flush_task = NULL;
 		goto failed_kthread_create;
 	}
 

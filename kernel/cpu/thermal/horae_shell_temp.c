@@ -251,7 +251,7 @@ static int __init horae_shell_init(void)
 	int ret = 0;
 	struct proc_dir_entry *shell_proc_entry;
 
-	shell_proc_entry = proc_create("shell-temp", 0666, NULL, &proc_shell_fops);
+	shell_proc_entry = proc_create("shell-temp", 0664, NULL, &proc_shell_fops);
 	if (!shell_proc_entry) {
 		pr_err("shell-temp proc create failed\n");
 		return -ENOENT;
@@ -262,7 +262,7 @@ static int __init horae_shell_init(void)
 	ret = platform_driver_register(&horae_shell_platdrv);
 	if (ret) {
 		pr_err("register horae shell driver failed\n");
-		remove_proc_entry("sehll-temp", NULL);
+		remove_proc_entry("shell-temp", NULL);
 		return -ENOENT;
 	}
 
@@ -271,7 +271,7 @@ static int __init horae_shell_init(void)
 
 static void __exit horae_shell_exit(void)
 {
-	remove_proc_entry("sehll-temp", NULL);
+	remove_proc_entry("shell-temp", NULL);
 	platform_driver_unregister(&horae_shell_platdrv);
 }
 

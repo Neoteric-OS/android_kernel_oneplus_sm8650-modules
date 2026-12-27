@@ -898,6 +898,7 @@ static int __init ssc_interactive_init(void)
 			lb_check = of_find_node_with_property(NULL, "use_lb_algo");
 			if (NULL != lb_check) {
 				rc = of_property_read_u32(lb_check, "use_lb_algo", &lb_value);
+				of_node_put(lb_check);
 				if (0 == rc && 1 == lb_value) {
 					ssc_cxt->need_lb_algo = false;
 				} else {
@@ -979,17 +980,22 @@ static int __init ssc_interactive_init(void)
 
 	return 0;
 sysfs_create_failed:
-	misc_deregister(&ssc_cxt->mdev);
+#if IS_ENABLED(CONFIG_OPLUS_SENSOR_DRM_PANEL_NOTIFY)
+	if (ssc_cxt->need_lb_algo || ssc_cxt->sup_power_fb)
+		cancel_delayed_work_sync(&ssc_cxt->regiseter_lcd_notify_work);
+#endif
 #if IS_ENABLED(CONFIG_OPLUS_SENSOR_USE_SCREENSHOT_INFO)
-register_screenshot_info_device_failed:
 	if (ssc_cxt->receive_screenshot_info) {
 		misc_deregister(&ssc_cxt->screenshot_info_dev);
 	}
+register_screenshot_info_device_failed:
 #endif /* CONFIG_OPLUS_SENSOR_USE_SCREENSHOT_INFO */
+	misc_deregister(&ssc_cxt->mdev);
 register_mdevice_failed:
 	kfifo_free(&ssc_cxt->fifo);
 alloc_fifo_failed:
 	kfree(ssc_cxt);
+	g_ssc_cxt = NULL;
 alloc_ssc_cxt_failed:
 	return err;
 }
@@ -997,13 +1003,23 @@ alloc_ssc_cxt_failed:
 static void __exit ssc_interactive_exit(void)
 {
 	struct ssc_interactive *ssc_cxt = g_ssc_cxt;
+
+	if (!ssc_cxt)
+		return;
 	sysfs_remove_group(&ssc_cxt->mdev.this_device->kobj, &ssc_interactive_attribute_group);
 #if IS_ENABLED(CONFIG_OPLUS_SENSOR_DRM_PANEL_NOTIFY)
+	if (ssc_cxt->need_lb_algo || ssc_cxt->sup_power_fb)
+		cancel_delayed_work_sync(&ssc_cxt->regiseter_lcd_notify_work);
 	if (ssc_cxt->active_panel && ssc_cxt->notifier_cookie) {
 		panel_event_notifier_unregister(ssc_cxt->notifier_cookie);
 	}
 #else
 	unregister_lcdinfo_notifier(&ssc_cxt->nb);
+#endif
+#if IS_ENABLED(CONFIG_OPLUS_SENSOR_USE_SCREENSHOT_INFO)
+	if (ssc_cxt->receive_screenshot_info) {
+		misc_deregister(&ssc_cxt->screenshot_info_dev);
+	}
 #endif
 	misc_deregister(&ssc_cxt->mdev);
 	kfifo_free(&ssc_cxt->fifo);

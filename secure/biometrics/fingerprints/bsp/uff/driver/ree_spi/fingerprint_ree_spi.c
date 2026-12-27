@@ -184,6 +184,10 @@ static ssize_t fingerprint_write(struct file *filp, const char __user *buf, size
         return retval;
     }
     len = spi_data.len;
+    if (len == 0 || len > (SZ_1M)) {
+        FP_LOGI("%s: invalid spi_data.len=%u\n", __func__, len);
+        return -EINVAL;
+    }
     if (len % 1024 != 0 && len > 1024) {
         len = ((spi_data.len / 1024) + 1) * 1024;
     }
@@ -213,7 +217,9 @@ static ssize_t fingerprint_write(struct file *filp, const char __user *buf, size
     spi_sync_read_internal(spidev, tx_buf, rx_buf, len);
     if (copy_to_user(spi_data.rx_buf, rx_buf, spi_data.len)) {
         FP_LOGI("Failed to copy gf_ioc_transfer_raw from kernel to user\n");
-        retval = -EFAULT;
+        kfree(tx_buf);
+        kfree(rx_buf);
+        return -EFAULT;
     }
     kfree(tx_buf);
     kfree(rx_buf);

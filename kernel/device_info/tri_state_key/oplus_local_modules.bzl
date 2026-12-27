@@ -80,10 +80,6 @@ def define_oplus_local_modules():
         name = "oplus_bsp_tri_key",
         module_list = [
             "oplus_bsp_tri_key",
-            "oplus_bsp_mxm_up",
-            "oplus_bsp_mxm_down",
-            "oplus_bsp_ist_up",
-            "oplus_bsp_ist_down",
             "oplus_ak09970",
         ],
     )

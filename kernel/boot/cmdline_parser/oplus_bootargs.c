@@ -15,12 +15,7 @@ static int __init oplus_bootargs_init(void)
 {
     int ret;
     struct device_node *of_chosen;
-
-    bootargs_ptr = (char *)kmalloc(BOOTARGS_LEN, GFP_KERNEL);
-    if (!bootargs_ptr) {
-        printk(KERN_ERR "kmalloc for bootargs ptr failed !\n");
-        return -1;
-    }
+    const char *bootargs = NULL;
 
     of_chosen = of_find_node_by_path("/chosen");
     if (!of_chosen) {
@@ -28,11 +23,13 @@ static int __init oplus_bootargs_init(void)
     }
 
     if (of_chosen) {
-        ret = of_property_read_string(of_chosen, "bootargs", (const char **)&bootargs_ptr);
+        ret = of_property_read_string(of_chosen, "bootargs", &bootargs);
+        of_node_put(of_chosen);
         if (ret) {
             printk(KERN_ERR "try to get bootargs failed !");
             return -1;
         }
+        bootargs_ptr = (char *)bootargs;
     }
 
     return 0;
@@ -41,31 +38,17 @@ static int __init oplus_bootargs_init(void)
 /*ftmaging:true ; not ftmaging:false*/
 bool check_ftmaging_from_bootargs(void)
 {
-    struct device_node *of_chosen;
-
-    of_chosen = of_find_node_by_path("/chosen");
-    if (!of_chosen) {
-        of_chosen = of_find_node_by_path("/chosen@0");
+    if (!bootargs_ptr) {
+        printk(KERN_ERR "ftmaging try to get bootargs failed !\n");
+        return false;
     }
 
-    if (of_chosen) {
-        if(!bootargs_ptr) {
-            printk(KERN_ERR "ftmaging try to get bootargs failed !\n");
-        }
-        else {
-            if (strstr(bootargs_ptr, "oplus_ftm_mode=ftmaging")) {
-                printk(KERN_ERR "ftmaging check success!\n");
-                return true;
-            }
-            else {
-                printk(KERN_ERR "not ftmaging!\n");
-            }
-        }
-    }
-    else {
-        printk(KERN_ERR "failed to get /chosen!\n");
+    if (strstr(bootargs_ptr, "oplus_ftm_mode=ftmaging")) {
+        printk(KERN_ERR "ftmaging check success!\n");
+        return true;
     }
 
+    printk(KERN_ERR "not ftmaging!\n");
     return false;
 }
 EXPORT_SYMBOL(check_ftmaging_from_bootargs);

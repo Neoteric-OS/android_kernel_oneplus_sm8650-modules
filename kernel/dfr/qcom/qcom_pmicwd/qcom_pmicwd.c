@@ -233,7 +233,7 @@ static int pmicwd_kthread(void *arg) {
 
 	while (!kthread_should_stop()) {
 		schedule_timeout_interruptible(pet_time);
-		PWD_INFO("pmicwd_kthread PET wd suspend state %d\n", pmicwd->suspend_state);
+		PWD_DEBUG("pmicwd_kthread PET wd suspend state %d\n", pmicwd->suspend_state);
 		qpnp_pon_wd_pet(pmicwd->pon);
 
 		/* For detect the suspend resume block issue
@@ -245,7 +245,7 @@ static int pmicwd_kthread(void *arg) {
 			} else if (pmicwd->suspend_state & 0xF0) {
 				pmicwd->suspend_state++;
 			}
-		} else if (hang_detect_enable && (jiffies  - pmicwd->state_update_time) > pet_time) {
+		} else if (hang_detect_enable && time_after(jiffies, pmicwd->state_update_time + (unsigned long)pet_time)) {
 			show_target_stack("autosuspend");
 			panic("suspend resume state %u\n", pmicwd->suspend_state);
 		}
@@ -304,7 +304,7 @@ static ssize_t pmicwd_config_proc_write(struct file *file, const char __user *bu
 
 	if (copy_from_user(buffer, buf, count)) {
 		PWD_ERR("%s: read proc input error.\n", __func__);
-		return count;
+		return -EFAULT;
 	}
 
 	/*Yang.Wang@BSP.Kerenl.Stability, coverity-584775, solve count value overflow*/
@@ -359,10 +359,11 @@ static ssize_t pmicwd_config_proc_write(struct file *file, const char __user *bu
 	pmicwd->pmicwd_state = new_state;
 	if(tmp_enable) {
 		pmicwd->wd_task = kthread_create(pmicwd_kthread, pmicwd->pon, "pmicwd");
-		if(pmicwd->wd_task) {
+		if (!IS_ERR(pmicwd->wd_task)) {
 			oplus_qpnp_pon_wd_config(1);
 			wake_up_process(pmicwd->wd_task);
 		} else {
+			pmicwd->wd_task = NULL;
 			oplus_qpnp_pon_wd_config(0);
 			pmicwd->pmicwd_state &= ~0xff;
 		}
@@ -395,10 +396,11 @@ void set_pmicWd_state(int enable) {
 
 	if(enable) {
 		pmicwd->wd_task = kthread_create(pmicwd_kthread, NULL, "pmicwd");
-		if(pmicwd->wd_task) {
+		if (!IS_ERR(pmicwd->wd_task)) {
 			oplus_qpnp_pon_wd_config(1);
 			wake_up_process(pmicwd->wd_task);
 		} else {
+			pmicwd->wd_task = NULL;
 			oplus_qpnp_pon_wd_config(0);
 			pmicwd->pmicwd_state &= ~0xff;
 		}
@@ -471,9 +473,11 @@ static ssize_t pmicwd_test_write(struct file *file, const char __user *buf,
 		PWD_INFO("%s: pmicwd test exit!\n", __func__);
 		if(!pmicwd->wd_task) {
 			pmicwd->wd_task = kthread_create(pmicwd_kthread, pmicwd->pon, "pmicwd");
-			if(pmicwd->wd_task) {
+			if (!IS_ERR(pmicwd->wd_task)) {
 				oplus_qpnp_pon_wd_config(1);
 				wake_up_process(pmicwd->wd_task);
+			} else {
+				pmicwd->wd_task = NULL;
 			}
 			qpnp_pon_wd_pet(pmicwd->pon);
 		}
@@ -540,7 +544,7 @@ static int pmicWd_pm_notifier(struct notifier_block *nb,
 		} else {
 			pmicwd->suspend_state = 0x80;
 		}
-		PWD_INFO("pmicwd start suspend\n");
+		PWD_DEBUG("pmicwd start suspend\n");
 		pmicwd_return_injected(PMICWD_INJECT_SUSPEND_PRE);
 		break;
 	case PM_POST_SUSPEND:
@@ -551,7 +555,7 @@ static int pmicWd_pm_notifier(struct notifier_block *nb,
 		} else {
 			pmicwd->suspend_state = 0;
 		}
-		PWD_INFO("pmicwd finish resume\n");
+		PWD_DEBUG("pmicwd finish resume\n");
 		break;
 	}
 
@@ -581,14 +585,14 @@ static int setalarm(unsigned long time, bool enable) {
 		return rc;
 	}
 
-	if(enable) {
-		rc = rtc_read_alarm(rtc, &org_alm);
-		if (rc < 0) {
-			PWD_ERR("setalarm read alarm fail %d\n", rc);
-			store_alm_success = false;
-			return rc;
+	if (enable) {
+		if (!store_alm_success) {
+			rc = rtc_read_alarm(rtc, &org_alm);
+			if (rc < 0) {
+				PWD_ERR("setalarm read alarm fail %d\n", rc);
+				return rc;
+			}
 		}
-		store_alm_success = true;
 		rc = rtc_read_time(rtc, &alm.time);
 		if (rc < 0) {
 			PWD_ERR("setalarm read time fail %d\n", rc);
@@ -604,7 +608,9 @@ static int setalarm(unsigned long time, bool enable) {
 			PWD_ERR("setalarm  set alarm fail %d\n", rc);
 			return rc;
 		}
+		store_alm_success = true;
 	} else if (store_alm_success) {
+		store_alm_success = false;
 		alm.enabled = false;
 		rc = rtc_set_alarm(rtc, &alm);
 		if (rc < 0) {
@@ -653,10 +659,12 @@ static int pmicwd_suspend(struct device *dev) {
 	}
 
 	time = (pmicwd->pmicwd_state >> 8) & 0xff;
-	qpnp_pon_wd_pet(pmicwd->pon);
-	setalarm(time - 30, true);
+	if ((pmicwd->pmicwd_state & 0xff) && time > 30) {
+		qpnp_pon_wd_pet(pmicwd->pon);
+		setalarm(time - 30, true);
+	}
 
-	PWD_INFO("pmicwd_suspend enter && enable pet alarm\n");
+	PWD_DEBUG("pmicwd_suspend enter && enable pet alarm\n");
 	pmicwd_return_injected(PMICWD_INJECT_DEVICE_SUSPEND);
 
 	return 0;
@@ -733,7 +741,7 @@ static int pmicwd_resume(struct device *dev) {
 	setalarm(0, false);
 	qpnp_pon_wd_pet(pmicwd->pon);
 
-	PWD_INFO("pmicwd_resume enter && disable pet alarm\n");
+	PWD_DEBUG("pmicwd_resume enter && disable pet alarm\n");
 	pmicwd_return_injected(PMICWD_INJECT_DEVICE_RESUME);
 
 	return 0;
@@ -792,28 +800,29 @@ void pmicwd_init(struct platform_device *pdev) {
 				(PON_POWER_OFF_HARD_RESET << 16);
 		}
 
-		proc_entry = proc_create("pmicwd_config", 0666, NULL, &pmicwd_config_proc_pops);
+		mutex_init(&pmicwd->wd_task_mutex);
+
+		proc_entry = proc_create("pmicwd_config", 0660, NULL, &pmicwd_config_proc_pops);
 		if (!proc_entry) {
 			PWD_ERR("Failed to create pmicwd_config\n");
 			return;
 		}
 
-		proc_entry = proc_create("pmicwd_enhance", 0666, NULL, &pmicwd_enhance_pops);
+		proc_entry = proc_create("pmicwd_enhance", 0660, NULL, &pmicwd_enhance_pops);
 		if (!proc_entry) {
 			PWD_ERR("Failed to create pmicwd_enhance\n");
 			return;
 		}
 
-		proc_entry = proc_create("pmicwd_test", 0666, NULL, &pmicwd_test_pops);
+		proc_entry = proc_create("pmicwd_test", 0660, NULL, &pmicwd_test_pops);
 		if (!proc_entry) {
 			PWD_ERR("Failed to create pmicwd_test\n");
 			return;
 		}
 
-		mutex_init(&pmicwd->wd_task_mutex);
 		#if PMIC_WD_DEFAULT_ENABLE
 		pmicwd->wd_task = kthread_create(pmicwd_kthread, NULL, "pmicwd");
-		if(pmicwd->wd_task) {
+		if (!IS_ERR(pmicwd->wd_task)) {
 			if (get_eng_version() == AGING  || get_eng_version() == HIGH_TEMP_AGING || get_eng_version() == FACTORY) {
 				qpnp_pon_wd_timer(PMIC_WD_DEFAULT_TIMEOUT, PON_POWER_OFF_WARM_RESET);
 			} else {
@@ -822,6 +831,7 @@ void pmicwd_init(struct platform_device *pdev) {
 			oplus_qpnp_pon_wd_config(1);
 			wake_up_process(pmicwd->wd_task);
 		} else {
+			pmicwd->wd_task = NULL;
 			pmicwd->pmicwd_state &= ~0xff;
 		}
 		#endif
@@ -870,7 +880,15 @@ static int pmicwd_probe(struct platform_device *pdev) {
 
 static int pmicwd_remove(struct platform_device *pdev) {
 	if (pmicwd) {
-		if(pmicwd->pmicwd_state) {
+		if (pmicwd->pmicwd_state) {
+			unregister_pm_notifier(&pmicWd_pm_nb);
+			mutex_lock(&pmicwd->wd_task_mutex);
+			if (pmicwd->wd_task) {
+				kthread_stop(pmicwd->wd_task);
+				pmicwd->wd_task = NULL;
+			}
+			oplus_qpnp_pon_wd_config(0);
+			mutex_unlock(&pmicwd->wd_task_mutex);
 			remove_proc_entry("pmicwd_config", NULL);
 			remove_proc_entry("pmicwd_enhance", NULL);
 			remove_proc_entry("pmicwd_test", NULL);

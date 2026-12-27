@@ -25,7 +25,7 @@
 #define TRI_KEY_ERR(fmt, args...)\
 	pr_err(TRI_KEY_TAG" %s : "fmt, __func__, ##args)
 #define TRI_KEY_LOG(fmt, args...)\
-	pr_err(TRI_KEY_TAG" %s : "fmt, __func__, ##args)
+	pr_debug(TRI_KEY_TAG" %s : "fmt, __func__, ##args)
 
 
 static struct oplus_dhall_chip *g_chip;
@@ -431,7 +431,6 @@ static int ak09970_set_power(struct oplus_dhall_chip *chip, bool on)
 		ret = regulator_disable(chip->power_1v8);
 		if (ret) {
 			TRI_KEY_LOG("Regulator vcc_i2c disable failed ret=%d\n", ret);
-			ret = regulator_enable(chip->power_2v8);
 			return ret;
 		}
 
@@ -471,7 +470,7 @@ static bool ak09970_update_threshold(int position, short lowthd, short highthd, 
 	int vhigh = 0;
 	if (g_chip == NULL) {
 		TRI_KEY_LOG("g_chip NULL \n");
-		return -EINVAL;
+		return false;
 	}
 
 	if (position >= 6) {
@@ -692,7 +691,7 @@ static irqreturn_t ak09970_irq_handler(int irq, void *dev_id)
 
 	if (!g_chip) {
 		TRI_KEY_LOG("g_chip NULL \n");
-		return -EINVAL;
+		return IRQ_NONE;
 	}
 	if (g_chip->ws) {
 		__pm_stay_awake(g_chip->ws);
@@ -789,8 +788,6 @@ static int ak09970_set_detection_mode(u8 mode)
 					TRI_KEY_LOG("IRQ LINE NOT AVAILABLE!!");
 					return -EINVAL;
 				}
-				irq_set_irq_wake(g_chip->irq, 1);
-
 				g_chip->irq_enabled = 1;
 				TRI_KEY_LOG("%s g_chip->irq_enabled = 1.\n", __func__);
 			}
@@ -1139,6 +1136,8 @@ static int ak09970_i2c_remove(struct i2c_client *client)
 	}
 	if (g_chip) {
 		ak09970_set_power(g_chip, 0);
+		g_chip->is_power_on = false;
+		g_chip = NULL;
 	}
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0))
 #else
@@ -1154,7 +1153,7 @@ static int ak09970_i2c_suspend(struct device *dev)
 	if (!g_chip)
 		return 0;
 
-	if (g_chip->irq == 0)
+	if (g_chip->irq <= 0)
 		return 0;
 
 	hall_dev = i2c_get_clientdata(g_chip->client);
@@ -1182,7 +1181,7 @@ static int ak09970_i2c_resume(struct device *dev)
 	if (!g_chip)
 		return 0;
 
-	if (g_chip->irq == 0)
+	if (g_chip->irq <= 0)
 		return 0;
 
 	if (g_chip->irq_wake) {

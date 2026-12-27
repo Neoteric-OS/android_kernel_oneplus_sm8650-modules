@@ -460,7 +460,7 @@ static ssize_t mm_fb_write(struct file *file,
 				size_t count,
 				loff_t *lo)
 {
-	mm_fb_param param;
+	mm_fb_param param = {0};
 	char *r_buf = NULL;
 	char *p1 = NULL;
 	char *p2 = NULL;

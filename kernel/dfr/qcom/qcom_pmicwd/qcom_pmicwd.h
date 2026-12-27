@@ -14,7 +14,7 @@ struct pmicwd_desc {
         struct mutex       wd_task_mutex;
         unsigned int       pmicwd_state;           /* |reserver|rst type|timeout|enable| */
         u8                 suspend_state;          /* record the suspend state */
-        signed long        state_update_time;      /* record the last suspend state update time */
+        unsigned long      state_update_time;      /* record the last suspend state update time */
 };
 
 enum pmicwd_suspend_state {
