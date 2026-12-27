@@ -571,7 +571,7 @@ static ssize_t nc_override_set(struct file *filep,
 	buf[len] = '\0';
 
 	size = sscanf(buf, "0x%x:0x%x", &offset, &val);
-	if (size == 0)
+	if (size != 2)
 		goto err;
 
 	size = 0;
