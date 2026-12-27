@@ -1108,8 +1108,10 @@ static int cvp_fence_thread_start(struct msm_cvp_inst *inst)
 
 		snprintf(tname, sizeof(tname), "fthread_%d", tnum++);
 		thread = kthread_run(cvp_fence_thread, inst, tname);
-		if (!thread) {
-			dprintk(CVP_ERR, "%s create %s fail", __func__, tname);
+		if (IS_ERR(thread)) {
+			dprintk(CVP_ERR, "%s create %s fail (%ld)", __func__,
+				tname, PTR_ERR(thread));
+			cvp_put_inst(inst);
 			rc = -ECHILD;
 			goto exit;
 		}
