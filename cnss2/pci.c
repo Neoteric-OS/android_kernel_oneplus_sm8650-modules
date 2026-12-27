@@ -5094,7 +5094,7 @@ static int cnss_pci_suspend(struct device *dev)
 		ret = pci_save_state(pci_dev);
 		if (ret) {
 			cnss_pr_err("failed to save pci state\n");
-			goto clear_flag;
+			goto resume_driver;
 		}
 	}
 
@@ -5792,9 +5792,11 @@ int cnss_pci_qmi_send_get(struct cnss_pci_data *pci_priv)
 	if (cnss_pci_get_auto_suspended(pci_priv) &&
 	    !pci_priv->qmi_send_usage_count)
 		ret = cnss_pci_resume_bus(pci_priv);
-	pci_priv->qmi_send_usage_count++;
-	cnss_pr_buf("Increased QMI send usage count to %d\n",
-		    pci_priv->qmi_send_usage_count);
+	if (!ret) {
+		pci_priv->qmi_send_usage_count++;
+		cnss_pr_buf("Increased QMI send usage count to %d\n",
+			    pci_priv->qmi_send_usage_count);
+	}
 	mutex_unlock(&pci_priv->bus_lock);
 
 	return ret;
@@ -7973,6 +7975,7 @@ int cnss_pci_collect_dump_info(struct cnss_pci_data *pci_priv, bool in_panic)
 				goto out;
 			}
 			if (plat_priv->rc_pm_control) {
+				mutex_unlock(&pci_priv->bus_lock);
 				set_bit(CNSS_INTERNAL_RESUME,
 					&plat_priv->ctrl_params.quirks);
 				rtpm_resume_vote = true;
@@ -7980,7 +7983,6 @@ int cnss_pci_collect_dump_info(struct cnss_pci_data *pci_priv, bool in_panic)
 								 RTPM_ID_CNSS) < 0) {
 					clear_bit(CNSS_INTERNAL_RESUME,
 						  &plat_priv->ctrl_params.quirks);
-					mutex_unlock(&pci_priv->bus_lock);
 					goto out;
 				}
 				clear_bit(CNSS_INTERNAL_RESUME,
@@ -7990,9 +7992,11 @@ int cnss_pci_collect_dump_info(struct cnss_pci_data *pci_priv, bool in_panic)
 					mutex_unlock(&pci_priv->bus_lock);
 					goto out;
 				}
+				mutex_unlock(&pci_priv->bus_lock);
 			}
+		} else {
+			mutex_unlock(&pci_priv->bus_lock);
 		}
-		mutex_unlock(&pci_priv->bus_lock);
 	} else {
 		if (cnss_pci_check_link_status(pci_priv))
 			goto out;
@@ -9013,6 +9017,7 @@ static int cnss_pci_wake_gpio_init(struct cnss_pci_data *pci_priv)
 	if (ret) {
 		cnss_pr_err("Failed to request PCI wake GPIO, err = %d\n",
 			    ret);
+		pci_priv->wake_gpio = -EINVAL;
 		goto out;
 	}
 
@@ -9038,6 +9043,7 @@ free_irq:
 	free_irq(pci_priv->wake_irq, pci_priv);
 free_gpio:
 	gpio_free(pci_priv->wake_gpio);
+	pci_priv->wake_gpio = -EINVAL;
 out:
 	return ret;
 }
@@ -9142,6 +9148,7 @@ static int cnss_pci_get_dev_cfg_node(struct cnss_plat_data *plat_priv)
 		id_n = of_property_count_u32_elems(child, "supported-ids");
 		if (id_n <= 0) {
 			cnss_pr_err("Device id is NOT set\n");
+			of_node_put(child);
 			return -EINVAL;
 		}
 
@@ -9151,6 +9158,7 @@ static int cnss_pci_get_dev_cfg_node(struct cnss_plat_data *plat_priv)
 							 i, &id);
 			if (ret) {
 				cnss_pr_err("Failed to read supported ids\n");
+				of_node_put(child);
 				return -EINVAL;
 			}
 

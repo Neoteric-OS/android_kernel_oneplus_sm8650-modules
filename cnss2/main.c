@@ -649,7 +649,7 @@ int cnss_set_feature_list(struct cnss_plat_data *plat_priv,
 	if (unlikely(!plat_priv || feature >= CNSS_MAX_FEATURE_V01))
 		return -EINVAL;
 
-	plat_priv->feature_list |= 1 << feature;
+	plat_priv->feature_list |= BIT_ULL(feature);
 	return 0;
 }
 
@@ -659,7 +659,7 @@ int cnss_clear_feature_list(struct cnss_plat_data *plat_priv,
 	if (unlikely(!plat_priv || feature >= CNSS_MAX_FEATURE_V01))
 		return -EINVAL;
 
-	plat_priv->feature_list &= ~(1 << feature);
+	plat_priv->feature_list &= ~BIT_ULL(feature);
 	return 0;
 }
 
@@ -686,16 +686,20 @@ size_t cnss_get_platform_name(struct cnss_plat_data *plat_priv,
 		root = of_find_node_by_path("/");
 		if (root) {
 			const char *model;
-			size_t model_len;
+			ssize_t model_len;
 
 			model = of_get_property(root, "model", NULL);
 			if (model) {
 				model_len = strscpy(buf, model, buf_len);
-				cnss_pr_dbg("Platform name: %s (%zu)\n",
+				of_node_put(root);
+				if (model_len < 0)
+					return buf_len - 1;
+				cnss_pr_dbg("Platform name: %s (%zd)\n",
 					    buf, model_len);
 
 				return model_len;
 			}
+			of_node_put(root);
 		}
 	}
 
@@ -7347,6 +7351,7 @@ static void cnss_misc_deinit(struct cnss_plat_data *plat_priv)
 	complete_all(&plat_priv->daemon_connected);
 	device_init_wakeup(&plat_priv->plat_dev->dev, false);
 	unregister_reboot_notifier(&plat_priv->reboot_nb);
+	cancel_work_sync(&plat_priv->recovery_work);
 	cnss_timer_delete(&plat_priv->fw_boot_timer);
 	wakeup_source_unregister(plat_priv->recovery_ws);
 	cnss_deinit_direct_cx_host_sol_gpio(plat_priv);
@@ -7556,6 +7561,7 @@ static int cnss_get_dev_cfg_node(struct cnss_plat_data *plat_priv)
 		id_n = of_property_count_u32_elems(child, "supported-ids");
 		if (id_n <= 0) {
 			cnss_pr_err("Device id is NOT set\n");
+			of_node_put(child);
 			return -EINVAL;
 		}
 
@@ -7565,6 +7571,7 @@ static int cnss_get_dev_cfg_node(struct cnss_plat_data *plat_priv)
 							 i, &id);
 			if (ret) {
 				cnss_pr_err("Failed to read supported ids\n");
+				of_node_put(child);
 				return -EINVAL;
 			}
 

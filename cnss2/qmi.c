@@ -1838,7 +1838,7 @@ int cnss_wlfw_wlan_mac_req_send_sync(struct cnss_plat_data *plat_priv,
 
 	if (resp.resp.result != QMI_RESULT_SUCCESS_V01) {
 		cnss_pr_err("WLAN mac req failed, result: %d, err: %d\n",
-			    resp.resp.result);
+			    resp.resp.result, resp.resp.error);
 		ret = -resp.resp.result;
 	}
 out:
@@ -1876,7 +1876,7 @@ int cnss_wlfw_qdss_data_send_sync(struct cnss_plat_data *plat_priv, char *file_n
 	if (!p_qdss_trace_data) {
 		cnss_pr_err("%s: failed to allocate qdss trace data: %zu\n",
 			    __func__, total_size);
-		ret = ENOMEM;
+		ret = -ENOMEM;
 		goto end;
 	}
 
@@ -1910,7 +1910,7 @@ int cnss_wlfw_qdss_data_send_sync(struct cnss_plat_data *plat_priv, char *file_n
 			goto fail;
 		}
 
-		ret = qmi_txn_wait(&txn, plat_priv->ctrl_params.qmi_timeout);
+		ret = qmi_txn_wait(&txn, msecs_to_jiffies(plat_priv->ctrl_params.qmi_timeout));
 
 		if (ret < 0) {
 			cnss_pr_err("QDSS trace resp wait failed with rc %d\n",
@@ -4163,7 +4163,7 @@ int cnss_wlfw_server_exit(struct cnss_plat_data *plat_priv)
 
 	ret = cnss_qmi_init(plat_priv);
 	if (ret < 0) {
-		cnss_pr_err("QMI WLFW service registraton failed, ret\n", ret);
+		cnss_pr_err("QMI WLFW service registration failed, ret=%d\n", ret);
 		CNSS_ASSERT(0);
 	}
 	return 0;
@@ -4192,8 +4192,14 @@ static int wlfw_new_server(struct qmi_handle *qmi_wlfw,
 	event_data->node = service->node;
 	event_data->port = service->port;
 
-	cnss_driver_event_post(plat_priv, CNSS_DRIVER_EVENT_SERVER_ARRIVE,
-			       0, event_data);
+	{
+		int ret = cnss_driver_event_post(plat_priv, CNSS_DRIVER_EVENT_SERVER_ARRIVE,
+						 0, event_data);
+		if (ret) {
+			kfree(event_data);
+			return ret;
+		}
+	}
 
 	return 0;
 }
@@ -4256,8 +4262,10 @@ int cnss_qmi_init(struct cnss_plat_data *plat_priv)
 	}
 
 	ret = cnss_qmi_add_lookup(plat_priv);
-	if (ret < 0)
+	if (ret < 0) {
 		cnss_pr_err("Failed to add WLFW QMI lookup, err: %d\n", ret);
+		qmi_handle_release(&plat_priv->qmi_wlfw);
+	}
 
 out:
 	return ret;
@@ -4380,7 +4388,7 @@ static void cnss_dms_server_exit_work(struct work_struct *work)
 
 	ret = cnss_dms_init(plat_priv);
 	if (ret < 0)
-		cnss_pr_err("QMI DMS service registraton failed, ret\n", ret);
+		cnss_pr_err("QMI DMS service registration failed, ret=%d\n", ret);
 }
 
 static void dms_del_server(struct qmi_handle *qmi_dms,
@@ -4426,12 +4434,15 @@ int cnss_dms_init(struct cnss_plat_data *plat_priv)
 		goto out;
 	}
 
-	INIT_WORK(&plat_priv->cnss_dms_del_work, cnss_dms_server_exit_work);
+	if (!plat_priv->cnss_dms_del_work.func)
+		INIT_WORK(&plat_priv->cnss_dms_del_work, cnss_dms_server_exit_work);
 
 	ret = qmi_add_lookup(&plat_priv->qmi_dms, DMS_SERVICE_ID_V01,
 			     DMS_SERVICE_VERS_V01, 0);
-	if (ret < 0)
+	if (ret < 0) {
 		cnss_pr_err("Failed to add DMS lookup, err: %d\n", ret);
+		qmi_handle_release(&plat_priv->qmi_dms);
+	}
 out:
 	return ret;
 }
