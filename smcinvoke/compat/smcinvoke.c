@@ -36,6 +36,8 @@
 #include <asm/cacheflush.h>
 #include <linux/qtee_shmbridge.h>
 #include <linux/kthread.h>
+#include <linux/sched/task.h>
+#include <linux/sizes.h>
 #include "smcinvoke.h"
 #include "smcinvoke_object.h"
 #include "IClientEnv.h"
@@ -757,10 +759,19 @@ static int smcinvoke_create_kthreads(void)
 				&smcinvoke[i], thread_name[i]);
 		if (IS_ERR(smcinvoke[i].postprocess_kthread_task)) {
 			rc = PTR_ERR(smcinvoke[i].postprocess_kthread_task);
+			smcinvoke[i].postprocess_kthread_task = NULL;
 			pr_err("fail to create kthread to postprocess, rc = %x\n",
 					rc);
+			while (--i >= 0) {
+				if (smcinvoke[i].postprocess_kthread_task) {
+					kthread_stop(smcinvoke[i].postprocess_kthread_task);
+					put_task_struct(smcinvoke[i].postprocess_kthread_task);
+					smcinvoke[i].postprocess_kthread_task = NULL;
+				}
+			}
 			return rc;
 		}
+		get_task_struct(smcinvoke[i].postprocess_kthread_task);
 		atomic_set(&smcinvoke[i].postprocess_kthread_state,
 				POST_KT_SLEEP);
 	}
@@ -791,7 +802,11 @@ static void smcinvoke_destroy_kthreads(void)
 	}
 
 	for (i = 0; i < MAX_THREAD_NUMBER; i++) {
-		kthread_stop(smcinvoke[i].postprocess_kthread_task);
+		if (smcinvoke[i].postprocess_kthread_task) {
+			kthread_stop(smcinvoke[i].postprocess_kthread_task);
+			put_task_struct(smcinvoke[i].postprocess_kthread_task);
+			smcinvoke[i].postprocess_kthread_task = NULL;
+		}
 	}
 }
 
@@ -893,8 +908,11 @@ static void del_mem_map_obj_locked(struct kref *kref)
 				mem_obj->sgt, DMA_BIDIRECTIONAL);
 #endif
 	}
-	if (mem_obj->buf_attach)
+	mem_obj->sgt = NULL;
+	if (mem_obj->buf_attach) {
 		dma_buf_detach(mem_obj->dma_buf, mem_obj->buf_attach);
+		mem_obj->buf_attach = NULL;
+	}
 
 	/*
 	 * mem_regn obj and mem_map obj are held into mem_obj structure which
@@ -1099,8 +1117,12 @@ static uint16_t get_server_id(int cb_server_fd)
 	struct smcinvoke_file_data *svr_cxt = NULL;
 	struct file *tmp_filp = fget(cb_server_fd);
 
-	if (!tmp_filp || !FILE_IS_REMOTE_OBJ(tmp_filp))
+	if (!tmp_filp)
 		return server_id;
+	if (!FILE_IS_REMOTE_OBJ(tmp_filp)) {
+		fput(tmp_filp);
+		return server_id;
+	}
 
 	svr_cxt = tmp_filp->private_data;
 	if (svr_cxt && svr_cxt->context_type == SMCINVOKE_OBJ_TYPE_SERVER)
@@ -1601,7 +1623,7 @@ static int invoke_cmd_handler(int cmd, phys_addr_t in_paddr, size_t in_buf_len,
 	case SMCINVOKE_CB_RSP_CMD:
 		if (legacy_smc_call)
 			qtee_shmbridge_flush_shm_buf(out_shm);
-		ret = qcom_scm_invoke_callback_response(virt_to_phys(out_buf), out_buf_len,
+		ret = qcom_scm_invoke_callback_response(out_paddr, out_buf_len,
 				result, response_type, data);
 		if (legacy_smc_call) {
 			qtee_shmbridge_inv_shm_buf(in_shm);
@@ -1958,7 +1980,7 @@ static void process_piggyback_cb_data(uint8_t *outbuf, size_t buf_len)
 
 	// Jump to piggy back data offset
 	piggyback_buf = (uint8_t *)msg + piggyback_offset;
-	piggyback_buf_size = g_max_cb_buf_size - piggyback_offset;
+	piggyback_buf_size = buf_len - piggyback_offset;
 
 	process_piggyback_data(piggyback_buf, piggyback_buf_size);
 }
@@ -2077,6 +2099,8 @@ static size_t compute_in_msg_size(const struct smcinvoke_cmd_req *req,
 				size_align(args_buf[i++].b.size,
 				SMCINVOKE_ARGS_ALIGN_SIZE));
 
+	if (total_size > SIZE_MAX - (PAGE_SIZE - 1))
+		return SIZE_MAX;
 	return PAGE_ALIGN(total_size);
 }
 
@@ -2263,7 +2287,7 @@ static int marshal_out_tzcb_req(const struct smcinvoke_accept *user_req,
 		struct smcinvoke_cb_txn *cb_txn,
 		struct file **arr_filp)
 {
-	int ret = -EINVAL, i = 0;
+	int ret = -EINVAL, i = 0, j = 0;
 	int32_t tzhandles_to_release[OBJECT_COUNTS_MAX_OO] = {0};
 	struct smcinvoke_tzcb_req *tzcb_req = cb_txn->cb_req;
 	union smcinvoke_tz_args *tz_args = tzcb_req->args;
@@ -2311,7 +2335,9 @@ static int marshal_out_tzcb_req(const struct smcinvoke_accept *user_req,
 			ret = -EFAULT;
 			goto out;
 		}
-		if (tmp_arg.b.size > tz_args[i].b.size)
+		if (tmp_arg.b.size > tz_args[i].b.size ||
+		    tz_args[i].b.offset > cb_txn->cb_req_bytes ||
+		    tmp_arg.b.size > cb_txn->cb_req_bytes - tz_args[i].b.offset)
 			goto out;
 		if (copy_from_user((uint8_t *)(tzcb_req) + tz_args[i].b.offset,
 				u64_to_user_ptr(tmp_arg.b.addr),
@@ -2336,13 +2362,17 @@ static int marshal_out_tzcb_req(const struct smcinvoke_accept *user_req,
 			ret = -EFAULT;
 			goto out;
 		}
+		if (j >= OBJECT_COUNTS_MAX_OO) {
+			ret = -EINVAL;
+			goto out;
+		}
 		ret = get_tzhandle_from_uhandle(tmp_arg.o.fd,
-				tmp_arg.o.cb_server_fd, &arr_filp[i],
+				tmp_arg.o.cb_server_fd, &arr_filp[j],
 				&(tz_args[i].handle), &l_mem_objs_pending_async);
 
 		if (ret)
 			goto out;
-		tzhandles_to_release[i] = tz_args[i].handle;
+		tzhandles_to_release[j++] = tz_args[i].handle;
 
 		trace_marshal_out_tzcb_req(i, tmp_arg.o.fd,
 				tmp_arg.o.cb_server_fd, tz_args[i].handle);
@@ -2362,11 +2392,11 @@ out:
 		offset = size_align(offset, SMCINVOKE_ARGS_ALIGN_SIZE);
 		async_buf_begin = (uint8_t *)tzcb_req + offset;
 
-		if (async_buf_begin - (void *)tzcb_req > g_max_cb_buf_size) {
+		if (offset > cb_txn->cb_req_bytes) {
 			pr_err("Unable to add memory object info to the async channel\n");
 			break;
 		} else {
-			async_buf_size = g_max_cb_buf_size - (async_buf_begin - (void *)tzcb_req);
+			async_buf_size = cb_txn->cb_req_bytes - offset;
 		}
 
 		mutex_lock(&g_smcinvoke_lock);
@@ -2406,8 +2436,18 @@ static void process_piggyback_data(void *buf, size_t buf_size)
 	struct smcinvoke_piggyback_msg *msg = buf;
 	int32_t *objs = msg->objs;
 
+	if (!buf || buf_size < sizeof(*msg))
+		return;
+
 	if (msg->version == 0) {
 		/* QTEE reset the buffer if it is unused. */
+		return;
+	}
+
+	if (msg->counts > (buf_size - sizeof(*msg)) / sizeof(msg->objs[0])) {
+		pr_err("piggyback counts %u exceeds buf_size %zu\n",
+			msg->counts, buf_size);
+		memset(buf, 0, buf_size);
 		return;
 	}
 
@@ -2535,7 +2575,8 @@ static long process_ack_local_obj(struct file *filp, unsigned int cmd,
 	int32_t local_obj = SMCINVOKE_USERSPACE_OBJ_NULL;
 	struct smcinvoke_file_data *filp_data = filp->private_data;
 
-	if (_IOC_SIZE(cmd) != sizeof(int32_t))
+	if (_IOC_SIZE(cmd) != sizeof(int32_t) ||
+	    filp_data->context_type != SMCINVOKE_OBJ_TYPE_SERVER)
 		return -EINVAL;
 
 	ret = copy_from_user(&local_obj, (void __user *)(uintptr_t)arg,
@@ -2570,6 +2611,10 @@ static long process_server_req(struct file *filp, unsigned int cmd,
 		pr_err("copying server request from user failed\n");
 		return -EFAULT;
 	}
+	if (server_req.cb_buf_size > SZ_1M) {
+		pr_err("cb_buf_size %llu exceeds max %u\n", (unsigned long long)server_req.cb_buf_size, SZ_1M);
+		return -EINVAL;
+	}
 	server_info = kzalloc(sizeof(*server_info), GFP_KERNEL);
 	if (!server_info)
 		return -ENOMEM;
@@ -2594,8 +2639,10 @@ static long process_server_req(struct file *filp, unsigned int cmd,
 	ret = get_fd_for_obj(SMCINVOKE_OBJ_TYPE_SERVER,
 			server_info->server_id, &server_fd);
 
-	if (ret)
+	if (ret) {
 		release_cb_server(server_info->server_id);
+		return ret;
+	}
 
 	return server_fd;
 }
@@ -2695,7 +2742,7 @@ start_waiting_for_requests:
 	 * callback req to process.
 	 */
 	do {
-		ret = wait_event_interruptible(server_info->req_wait_q,
+		ret = wait_event_freezable(server_info->req_wait_q,
 				!hash_empty(server_info->reqs_table));
 		if (ret) {
 			trace_process_accept_req_ret(current->pid, current->tgid, ret);
@@ -2871,6 +2918,10 @@ static long process_invoke_req(struct file *filp, unsigned int cmd,
 	}
 
 	inmsg_size = compute_in_msg_size(&req, args_buf);
+	if (inmsg_size == SIZE_MAX) {
+		ret = -EINVAL;
+		goto out;
+	}
 	ret = qtee_shmbridge_allocate_shm(inmsg_size, &in_shm);
 	if (ret) {
 		ret = -ENOMEM;
@@ -2920,6 +2971,9 @@ static long process_invoke_req(struct file *filp, unsigned int cmd,
 		goto out;
 	}
 	memset(tzhandles_to_release, 0, sizeof(tzhandles_to_release));
+	mutex_lock(&g_smcinvoke_lock);
+	delete_pending_async_list_locked(&l_mem_objs_pending_async);
+	mutex_unlock(&g_smcinvoke_lock);
 
 	/*
 	 * if invoke op results in an err, no need to marshal_out and
@@ -2956,11 +3010,13 @@ out:
 			req.op, req.counts);
 
 	release_filp(filp_to_release, OBJECT_COUNTS_MAX_OO);
-	if (ret) {
+	mutex_lock(&g_smcinvoke_lock);
+	if (ret)
 		release_map_obj_pending_async_list_locked(&l_mem_objs_pending_async);
-		release_tzhandles(tzhandles_to_release, OBJECT_COUNTS_MAX_OO);
-	}
 	delete_pending_async_list_locked(&l_mem_objs_pending_async);
+	mutex_unlock(&g_smcinvoke_lock);
+	if (ret)
+		release_tzhandles(tzhandles_to_release, OBJECT_COUNTS_MAX_OO);
 	qtee_shmbridge_free_shm(&in_shm);
 	qtee_shmbridge_free_shm(&out_shm);
 	kfree(args_buf);
@@ -3045,8 +3101,8 @@ int process_invoke_request_from_kernel_client(int fd,
 		return -EINVAL;
 	}
 	ret = process_invoke_req(filp, 0, (uintptr_t)req);
-	fput(filp);
 	trace_process_invoke_request_from_kernel_client(fd, filp, file_count(filp));
+	fput(filp);
 	return ret;
 }
 
@@ -3216,9 +3272,9 @@ static int smcinvoke_probe(struct platform_device *pdev)
 	}
 	class_dev = device_create(driver_class, NULL, smcinvoke_device_no,
 						NULL, SMCINVOKE_DEV);
-	if (!class_dev) {
+	if (IS_ERR(class_dev)) {
+		rc = PTR_ERR(class_dev);
 		pr_err("class_device_create failed %d\n", rc);
-		rc = -ENOMEM;
 		goto exit_destroy_class;
 	}
 

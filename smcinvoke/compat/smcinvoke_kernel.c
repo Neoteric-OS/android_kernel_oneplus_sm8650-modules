@@ -193,8 +193,16 @@ static int marshalOut(struct smcinvoke_cmd_req *req,
 			i, (int)argptr[i].o.fd);
 	}
 	if (failed) {
-		FOR_ARGS(i, counts, OO) {
-			Object_ASSIGN_NULL(args[i].o);
+		size_t j;
+
+		FOR_ARGS(j, counts, OO) {
+			if (j < i) {
+				Object_release(args[j].o);
+			} else if (argptr[j].o.fd >= 0) {
+				smcinvoke_release_from_kernel_client(argptr[j].o.fd);
+				close_fd(argptr[j].o.fd);
+			}
+			args[j].o = Object_NULL;
 		}
 		/* Only overwrite ret value if invoke result is 0 */
 		if (ret == 0)
@@ -255,6 +263,7 @@ static int invoke_over_smcinvoke(void *cxt,
 
 			if (obj.fd >= 0) {
 				pr_err("Close OO[%zu].fd = %lld\n", i, obj.fd);
+				smcinvoke_release_from_kernel_client(obj.fd);
 				close_fd(obj.fd);
 			}
 		}
@@ -273,7 +282,7 @@ static int invoke_over_smcinvoke(void *cxt,
 		ret = marshalOut(&req, argptr, args, counts, me);
 exit:
 	kfree(argptr);
-	return ret | req.result;
+	return ret ? ret : req.result;
 }
 
 int get_root_obj(struct Object *rootObj)
@@ -288,6 +297,7 @@ int get_root_obj(struct Object *rootObj)
 	}
 	*rootObj = tzobject_new(root_fd);
 	if (Object_isNull(*rootObj)) {
+		smcinvoke_release_from_kernel_client(root_fd);
 		close_fd(root_fd);
 		ret = -ENOMEM;
 	}
@@ -369,6 +379,7 @@ static int load_app(struct qseecom_compat_context *cxt, const char *app_name)
 	ret = IQSEEComCompatAppLoader_lookupTA(cxt->app_loader,
 		app_name, strlen(app_name), &cxt->app_controller, &arch_type);
 	if (!ret) {
+		cxt->app_arch = (uint8_t)arch_type;
 		pr_info("app %s exists\n", app_name);
 		return ret;
 	}
@@ -594,33 +605,53 @@ char *firmware_request_from_smcinvoke(const char *appname, size_t *fw_size, stru
 		return NULL;
 	}
 
+	if (fw_entry00->size <= EI_CLASS) {
+		pr_err("QSEE %s app header too small (%zu)\n", appname, fw_entry00->size);
+		goto release_fw_entry00;
+	}
 	app_arch = *(unsigned char *)(fw_entry00->data + EI_CLASS);
 
 	/*Get the offsets for split images header*/
 	if (app_arch == ELFCLASS32) {
-
+		if (fw_entry00->size < sizeof(struct elf32_hdr))
+			goto release_fw_entry00;
 		ehdr = (struct elf32_hdr *)fw_entry00->data;
 		num_images = ehdr->e_phnum;
+		if (num_images < 1)
+			goto release_fw_entry00;
 		offset = kcalloc(num_images, sizeof(size_t), GFP_KERNEL);
 		if (offset == NULL)
 			goto release_fw_entry00;
 		phdr_table_offset = (size_t) ehdr->e_phoff;
 		for (phi = 1; phi < num_images; ++phi) {
-			bufferOffset = phdr_table_offset + phi * sizeof(Elf32_Phdr);
+			size_t entry_off = phi * sizeof(Elf32_Phdr);
+
+			if (check_add_overflow(phdr_table_offset, entry_off, &bufferOffset) ||
+			    bufferOffset > fw_entry00->size ||
+			    fw_entry00->size - bufferOffset < sizeof(Elf32_Phdr))
+				goto release_fw_entry00;
 			phdr32 = *(Elf32_Phdr *)(fw_entry00->data + bufferOffset);
 			offset[phi] = (size_t)phdr32.p_offset;
 		}
 
 	} else if (app_arch == ELFCLASS64) {
-
+		if (fw_entry00->size < sizeof(struct elf64_hdr))
+			goto release_fw_entry00;
 		ehdr64 = (struct elf64_hdr *)fw_entry00->data;
 		num_images = ehdr64->e_phnum;
+		if (num_images < 1)
+			goto release_fw_entry00;
 		offset = kcalloc(num_images, sizeof(size_t), GFP_KERNEL);
 		if (offset == NULL)
 			goto release_fw_entry00;
 		phdr_table_offset = (size_t) ehdr64->e_phoff;
 		for (phi = 1; phi < num_images; ++phi) {
-			bufferOffset = phdr_table_offset + phi * sizeof(Elf64_Phdr);
+			size_t entry_off = phi * sizeof(Elf64_Phdr);
+
+			if (check_add_overflow(phdr_table_offset, entry_off, &bufferOffset) ||
+			    bufferOffset > fw_entry00->size ||
+			    fw_entry00->size - bufferOffset < sizeof(Elf64_Phdr))
+				goto release_fw_entry00;
 			phdr64 = *(Elf64_Phdr *)(fw_entry00->data + bufferOffset);
 			offset[phi] = (size_t)phdr64.p_offset;
 		}
@@ -649,7 +680,7 @@ char *firmware_request_from_smcinvoke(const char *appname, size_t *fw_size, stru
 			goto release_fw_entrylast;
 		}
 
-		if (*fw_size > U32_MAX - fw_entry->size) {
+		if (offset[phi] > U32_MAX - fw_entry->size) {
 			release_firmware(fw_entry);
 			goto release_fw_entrylast;
 		}
@@ -660,8 +691,12 @@ char *firmware_request_from_smcinvoke(const char *appname, size_t *fw_size, stru
 		fw_entry = NULL;
 	}
 
-	if ((*fw_size) < (offset[phi] + fw_entrylast->size))
-		*fw_size = offset[phi] + fw_entrylast->size;
+	if (num_images > 1) {
+		if (offset[phi] > U32_MAX - fw_entrylast->size)
+			goto release_fw_entrylast;
+		if ((*fw_size) < (offset[phi] + fw_entrylast->size))
+			*fw_size = offset[phi] + fw_entrylast->size;
+	}
 
 
 
@@ -685,11 +720,19 @@ char *firmware_request_from_smcinvoke(const char *appname, size_t *fw_size, stru
 			img_data_ptr = NULL;
 			goto release_fw_entrylast;
 		}
+		if (offset[phi] > *fw_size || fw_entry->size > *fw_size - offset[phi]) {
+			release_firmware(fw_entry);
+			qtee_shmbridge_free_shm(shm);
+			img_data_ptr = NULL;
+			goto release_fw_entrylast;
+		}
 		memcpy(img_data_ptr + offset[phi], fw_entry->data, fw_entry->size);
 		release_firmware(fw_entry);
 		fw_entry = NULL;
 	}
-	memcpy(img_data_ptr + offset[phi], fw_entrylast->data, fw_entrylast->size);
+	if (num_images > 1 &&
+	    offset[phi] <= *fw_size && fw_entrylast->size <= *fw_size - offset[phi])
+		memcpy(img_data_ptr + offset[phi], fw_entrylast->data, fw_entrylast->size);
 
 release_fw_entrylast:
 	release_firmware(fw_entrylast);
