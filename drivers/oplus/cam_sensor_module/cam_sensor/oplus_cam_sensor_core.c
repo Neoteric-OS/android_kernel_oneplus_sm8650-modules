@@ -1503,7 +1503,6 @@ int cam_sensor_start(struct cam_sensor_ctrl_t *s_ctrl, void *arg)
 			m_support_burst = TRUE;
 		}
 	}
-	mutex_lock(&(s_ctrl->cam_sensor_mutex));
 	mutex_lock(&(s_ctrl->sensor_power_state_mutex));
 	if (s_ctrl->sensor_power_state == CAM_SENSOR_POWER_OFF)
 	{
@@ -1536,7 +1535,6 @@ int cam_sensor_start(struct cam_sensor_ctrl_t *s_ctrl, void *arg)
 	}
 
 	mutex_unlock(&(s_ctrl->sensor_power_state_mutex));
-	mutex_unlock(&(s_ctrl->cam_sensor_mutex));
 
 	if (initsettings != NULL)
 	{
