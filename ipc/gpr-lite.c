@@ -655,9 +655,11 @@ static int __init gpr_init(void)
 	int ret;
 
 	ret = bus_register(&gprbus);
-	if (!ret)
-		ret = register_rpmsg_driver(&gpr_driver);
-	else
+	if (ret)
+		return ret;
+
+	ret = register_rpmsg_driver(&gpr_driver);
+	if (ret)
 		bus_unregister(&gprbus);
 
 	return ret;
@@ -665,8 +667,8 @@ static int __init gpr_init(void)
 
 static void __exit gpr_exit(void)
 {
-	bus_unregister(&gprbus);
 	unregister_rpmsg_driver(&gpr_driver);
+	bus_unregister(&gprbus);
 }
 
 subsys_initcall(gpr_init);

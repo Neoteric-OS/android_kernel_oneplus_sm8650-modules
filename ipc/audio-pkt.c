@@ -413,9 +413,9 @@ ssize_t audio_pkt_write(struct file *file, const char __user *buf,
 		return -ENETRESET;
 	}
 	mutex_unlock(&ap_priv->lock);
-	if (count < sizeof(struct gpr_hdr)) {
+	if (count < sizeof(struct gpr_hdr) || count > MAX_PACKET_SIZE) {
 		AUDIO_PKT_ERR("Invalid count %zu\n", count);
-		return  -EINVAL;
+		return -EINVAL;
 	}
 
 	kbuf = memdup_user(buf, count);
@@ -793,7 +793,7 @@ free_dev:
 err_device:
 	class_destroy(audpkt_dev->audio_pkt_class);
 err_class:
-	unregister_chrdev_region(MAJOR(audpkt_dev->audio_pkt_major),
+	unregister_chrdev_region(audpkt_dev->audio_pkt_major,
 				 MINOR_NUMBER_COUNT);
 err_chrdev:
 done:
@@ -824,7 +824,7 @@ static int audio_pkt_platform_driver_remove(struct platform_device *adev)
 		cdev_del(&audpkt_dev->cdev);
 		device_destroy(audpkt_dev->audio_pkt_class,audpkt_dev->audio_pkt_major);
 		class_destroy(audpkt_dev->audio_pkt_class);
-		unregister_chrdev_region(MAJOR(audpkt_dev->audio_pkt_major),
+		unregister_chrdev_region(audpkt_dev->audio_pkt_major,
 				 MINOR_NUMBER_COUNT);
 	}
 	mutex_destroy(&ap_priv->lock);

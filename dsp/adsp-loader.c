@@ -534,7 +534,7 @@ static int adsp_loader_init_sysfs(struct platform_device *pdev)
 error_return:
 
 	if (priv->boot_adsp_obj) {
-		kobject_del(priv->boot_adsp_obj);
+		kobject_put(priv->boot_adsp_obj);
 		priv->boot_adsp_obj = NULL;
 	}
 
@@ -557,7 +557,7 @@ static int adsp_loader_remove(struct platform_device *pdev)
 
 	if (priv->boot_adsp_obj) {
 		sysfs_remove_group(priv->boot_adsp_obj, priv->attr_group);
-		kobject_del(priv->boot_adsp_obj);
+		kobject_put(priv->boot_adsp_obj);
 		priv->boot_adsp_obj = NULL;
 	}
 

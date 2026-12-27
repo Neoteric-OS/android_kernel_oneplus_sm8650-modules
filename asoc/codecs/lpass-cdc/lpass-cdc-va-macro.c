@@ -2386,7 +2386,7 @@ static int lpass_cdc_va_macro_probe(struct platform_device *pdev)
 	}
 	va_priv->lpass_audio_hw_vote = lpass_audio_hw_vote;
 
-	if (of_parse_phandle(pdev->dev.of_node, micb_supply_str, 0)) {
+	if (of_find_property(pdev->dev.of_node, micb_supply_str, NULL)) {
 		va_priv->micb_supply = devm_regulator_get(&pdev->dev,
 						micb_supply_str1);
 		if (IS_ERR(va_priv->micb_supply)) {

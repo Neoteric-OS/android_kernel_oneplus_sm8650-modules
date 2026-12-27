@@ -398,9 +398,11 @@ static int spf_core_platform_driver_probe(struct platform_device *pdev)
 static int spf_core_platform_driver_remove(struct platform_device *pdev)
 {
 	//snd_event_client_deregister(&pdev->dev);
-        gpr_driver_unregister(&qcom_spf_core_driver);
+	gpr_driver_unregister(&qcom_spf_core_driver);
+	if (spf_core_priv)
+		cancel_work_sync(&spf_core_priv->add_chld_dev_work);
 	spf_core_priv = NULL;
-    digital_cdc_rsc_mgr_exit();
+	digital_cdc_rsc_mgr_exit();
 	return 0;
 }
 

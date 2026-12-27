@@ -1080,11 +1080,7 @@ static void wcd_mbhc_set_hsj_connect(struct wcd_mbhc *mbhc, bool connect)
 #endif
 }
 
-#ifdef OPLUS_ARCH_EXTENDS
-/* Add for log */
-#undef pr_debug
-#define pr_debug pr_info
-#endif /* OPLUS_ARCH_EXTENDS */
+/* Keep pr_debug quiet to avoid logspam */
 static void wcd_mbhc_swch_irq_handler(struct wcd_mbhc *mbhc)
 {
 	bool detection_type = 0;
@@ -1689,22 +1685,6 @@ static irqreturn_t wcd_mbhc_hphr_ocp_irq(int irq, void *data)
 done:
 	return IRQ_HANDLED;
 }
-#ifdef OPLUS_ARCH_EXTENDS
-/* Add for log */
-#undef pr_debug
-#if defined(CONFIG_DYNAMIC_DEBUG) || \
-	(defined(CONFIG_DYNAMIC_DEBUG_CORE) && defined(DYNAMIC_DEBUG_MODULE))
-#include <linux/dynamic_debug.h>
-#define pr_debug(fmt, ...)			\
-	dynamic_pr_debug(fmt, ##__VA_ARGS__)
-#elif defined(DEBUG)
-#define pr_debug(fmt, ...) \
-	printk(KERN_DEBUG pr_fmt(fmt), ##__VA_ARGS__)
-#else
-#define pr_debug(fmt, ...) \
-	no_printk(KERN_DEBUG pr_fmt(fmt), ##__VA_ARGS__)
-#endif
-#endif /* OPLUS_ARCH_EXTENDS */
 
 static int wcd_mbhc_initialise(struct wcd_mbhc *mbhc)
 {
@@ -2076,10 +2056,10 @@ static int wcd_mbhc_usbc_ana_event_handler(struct notifier_block *nb,
 	if (mbhc->mbhc_cfg && mbhc->hp_wake_lock && !(mbhc->fb_ctl & BYPASS_HEADPHONE_FEEDBACK_10009)) {
 		cancel_delayed_work_sync(&mbhc->hp_irq_chk_work);
 		if (mode == TYPEC_ACCESSORY_AUDIO) {
-			__pm_wakeup_event(mbhc->hp_wake_lock, msecs_to_jiffies(WCD_CHECK_PLUG_IN_IRQ_DELAY + 10));
+			__pm_wakeup_event(mbhc->hp_wake_lock, WCD_CHECK_PLUG_IN_IRQ_DELAY + 10);
 			schedule_delayed_work(&mbhc->hp_irq_chk_work, msecs_to_jiffies(WCD_CHECK_PLUG_IN_IRQ_DELAY));
 		} else if (mbhc->usbc_mode == TYPEC_ACCESSORY_NONE) {
-			__pm_wakeup_event(mbhc->hp_wake_lock, msecs_to_jiffies(WCD_CHECK_PLUG_OUT_IRQ_DELAY + 10));
+			__pm_wakeup_event(mbhc->hp_wake_lock, WCD_CHECK_PLUG_OUT_IRQ_DELAY + 10);
 			schedule_delayed_work(&mbhc->hp_irq_chk_work, msecs_to_jiffies(WCD_CHECK_PLUG_OUT_IRQ_DELAY));
 		}
 	}

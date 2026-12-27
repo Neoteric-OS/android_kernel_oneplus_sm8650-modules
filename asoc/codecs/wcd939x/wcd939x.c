@@ -5648,7 +5648,6 @@ static int wcd939x_add_slave_components(struct device *dev,
 		dev_err_ratelimited(dev, "%s: Rx-slave node not defined\n", __func__);
 		return -ENODEV;
 	}
-	of_node_get(rx_node);
 	component_match_add_release(dev, matchptr,
 			wcd939x_release_of,
 			wcd939x_compare_of,
@@ -5659,7 +5658,6 @@ static int wcd939x_add_slave_components(struct device *dev,
 		dev_err_ratelimited(dev, "%s: Tx-slave node not defined\n", __func__);
 			return -ENODEV;
 	}
-	of_node_get(tx_node);
 	component_match_add_release(dev, matchptr,
 			wcd939x_release_of,
 			wcd939x_compare_of,
