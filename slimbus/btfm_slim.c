@@ -686,10 +686,10 @@ static int btfm_slim_probe(struct slim_device *slim)
 		goto class_err;
 	}
 
-	if (device_create(btfm_slim_class, NULL, MKDEV(btfm_slim_major, 0),
-		NULL, "btfmslim") == NULL) {
+	if (IS_ERR(device_create(btfm_slim_class, NULL, MKDEV(btfm_slim_major, 0),
+		NULL, "btfmslim"))) {
 		BTFMSLIM_ERR("%s: failed to allocate char dev\n", __func__);
-		ret = -1;
+		ret = -ENODEV;
 		goto device_err;
 	}
 	return ret;
@@ -734,7 +734,8 @@ static const struct slim_device_id btfm_slim_id[] = {
 	.prod_code = 0x220,
 	.dev_index = 0x1,
 	.instance = 0x0,
-	}
+	},
+	{}
 };
 
 MODULE_DEVICE_TABLE(slim, btfm_slim_id);

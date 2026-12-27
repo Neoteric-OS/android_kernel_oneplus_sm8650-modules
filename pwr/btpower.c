@@ -584,7 +584,8 @@ static int vreg_enable(struct vreg_data *vreg)
 	pr_debug("%s: vreg_en for : %s\n", __func__, vreg->name);
 
 	if (!vreg->is_enabled) {
-		if (vreg_configure(vreg, false) < 0) {
+		rc = vreg_configure(vreg, false);
+		if (rc < 0) {
 			return rc;
 		}
 		rc = regulator_enable(vreg->reg);
@@ -1010,7 +1011,7 @@ static int bt_configure_gpios(int on)
 static int handle_pwr_disable_req(int core, int reg_num, int retenion_state, int fmd_state)
 {
 	struct vreg_data *vregs;
-	int rc;
+	int rc = 0;
 
 	for (int i = 0; i < reg_num; i++) {
 		if (core == BT_CORE)
@@ -1930,11 +1931,23 @@ static int bt_power_remove(struct platform_device *pdev)
 {
 	dev_dbg(&pdev->dev, "%s\n", __func__);
 	probe_finished = false;
-	btpower_rfkill_remove(pdev);
-	bt_power_vreg_put();
-	if (pwr_data->is_ganges_dt)
-		destroy_workqueue(pwr_data->workq);
-	kfree(pwr_data);
+	if (pwr_data) {
+		cancel_work_sync(&pwr_data->wq_pwr_voting);
+		btpower_rfkill_remove(pdev);
+		bt_power_vreg_put();
+		if (pwr_data->workq)
+			destroy_workqueue(pwr_data->workq);
+		if (pwr_data->reftask_bt) {
+			put_task_struct(pwr_data->reftask_bt);
+			pwr_data->reftask_bt = NULL;
+		}
+		if (pwr_data->reftask_uwb) {
+			put_task_struct(pwr_data->reftask_uwb);
+			pwr_data->reftask_uwb = NULL;
+		}
+		kfree(pwr_data);
+		pwr_data = NULL;
+	}
 	return 0;
 }
 
@@ -2252,12 +2265,16 @@ static int client_state_notified(int SubSystemType)
 void btpower_register_client(int client, int cmd)
 {
 	if (cmd == REG_BT_PID) {
-		pwr_data->reftask_bt = get_current();
+		if (pwr_data->reftask_bt)
+			put_task_struct(pwr_data->reftask_bt);
+		pwr_data->reftask_bt = get_task_struct(get_current());
 		pr_info("%s: Registering BT Service(PID-%d) with Power driver\n",
 			__func__, pwr_data->reftask_bt->tgid);
 		return;
 	} else if (cmd == REG_UWB_PID) {
-		pwr_data->reftask_uwb = get_current();
+		if (pwr_data->reftask_uwb)
+			put_task_struct(pwr_data->reftask_uwb);
+		pwr_data->reftask_uwb = get_task_struct(get_current());
 		pr_info("%s: Registering UWB Service(PID-%d) with Power driver\n",
 			__func__, pwr_data->reftask_uwb->tgid);
 		return;
@@ -2425,7 +2442,7 @@ int btpower_access_ctrl(enum plt_pwr_state request)
 		}
 	} else if (request == UWB_RELEASE_ACCESS && grant_state == UWB_HAS_GRANT) {
 		if (grant_pending == BT_WAITING_FOR_GRANT) {
-			if (!pwr_data->reftask_uwb) {
+			if (!pwr_data->reftask_bt) {
 				pr_err("%s: BT service got killed\n", 	__func__);
 			} else {
 				send_signal_to_subsystem(BLUETOOTH, SIGIO_SOC_ACCESS_SIGNAL|(ACCESS_GRANTED+1));
@@ -2643,9 +2660,6 @@ void fmd_set_sdam_bit(unsigned char arg)
 	if (IS_ERR(buf)) {
 		dev_err(devi, "Failed to read fmd_set: %ld\n",
 			PTR_ERR(buf));
-		pr_err("%s: Failed to read SDAM BIT (fmd_set = %d)\n",
-			__func__, buf[0]);
-		kfree(buf);
 		return;
 	}
 
@@ -2688,9 +2702,6 @@ void fmd_reboot_on_usb_detection(unsigned char arg)
 	if (IS_ERR(buf)) {
 		dev_err(devi, "Failed to read fmd_chg_pon: %ld\n",
 			PTR_ERR(buf));
-		pr_err("%s: Failed to read fmd_chg_pon = %d\n",
-			__func__, buf[0]);
-		kfree(buf);
 		return;
 	}
 
@@ -2733,9 +2744,6 @@ void fmd_write_stop_counter(unsigned char arg)
 	if (IS_ERR(buf)) {
 		dev_err(devi, "Failed to read fmd_cnt2_stop: %ld\n",
 			PTR_ERR(buf));
-		pr_err("%s: Failed to read fmd_cnt2_stop = %d\n",
-			__func__, buf[0]);
-		kfree(buf);
 		return;
 	}
 
@@ -2921,9 +2929,10 @@ static long bt_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	}
 	case BT_CMD_FMD_OPERATION: {
 		pr_err("%s: BT_CMD_FMD_OPERATION\n", __func__);
-		if (copy_from_user(&fmdStruct, (char *)arg, sizeof(fmdStruct))) {
-			pr_err("%s: copy to user failed\n", __func__);
+		if (copy_from_user(&fmdStruct, (char __user *)arg, sizeof(fmdStruct))) {
+			pr_err("%s: copy from user failed\n", __func__);
 			ret = -EFAULT;
+			break;
 		}
 		ret = perform_fmd_operation();
 		break;
@@ -3075,9 +3084,10 @@ static int __init btpower_init(void)
 		goto class_err;
 	}
 
-	if (device_create(bt_class, NULL, MKDEV(bt_major, 0),
-		NULL, "btpower") == NULL) {
+	if (IS_ERR(device_create(bt_class, NULL, MKDEV(bt_major, 0),
+		NULL, "btpower"))) {
 		pr_err("%s: failed to allocate char dev\n", __func__);
+		ret = -ENODEV;
 		goto device_err;
 	}
 	return 0;
@@ -3139,8 +3149,10 @@ int btpower_aop_mbox_init(struct platform_pwr_data *pdata)
 // ret = of_find_property(pdata->pdev->dev.of_node, "qcom,qmp", NULL);
 	pdata->qmp = qmp_get(&pdata->pdev->dev);
 	if (IS_ERR(pdata->qmp)) {
+		ret = PTR_ERR(pdata->qmp);
+		pdata->qmp = NULL;
 		pr_err("%s: failed to get qmp\n", __func__);
-		return PTR_ERR(pdata->qmp);
+		return ret;
 	}
 	ret = of_property_read_string(pdata->pdev->dev.of_node,
 				      "qcom,vreg_ipa",
