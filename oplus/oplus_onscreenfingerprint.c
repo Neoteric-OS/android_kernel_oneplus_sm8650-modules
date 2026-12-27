@@ -218,8 +218,6 @@ int oplus_ofp_init(void *dsi_panel)
 
 	OPLUS_OFP_TRACE_BEGIN("oplus_ofp_init");
 
-	mutex_init(&oplus_ofp_lock);
-	mutex_init(&oplus_ofp_lhbm_lock);
 
 	rc = utils->read_u32(utils->data, "oplus,ofp-fp-type", &value);
 	if (rc) {
@@ -1167,10 +1165,12 @@ static int oplus_ofp_display_cmd_set(void *dsi_display, enum dsi_cmd_set_type ty
 
 	/* disable the clk vote for CMD mode panels */
 	if (display->config.panel_mode == DSI_OP_CMD_MODE) {
-		rc = dsi_display_clk_ctrl(display->dsi_clk_handle,
+		int clk_rc = dsi_display_clk_ctrl(display->dsi_clk_handle,
 			DSI_CORE_CLK, DSI_CLK_OFF);
-		if (rc) {
-			OFP_ERR("[%s] failed to disable DSI clocks, rc=%d\n", display->name, rc);
+		if (clk_rc) {
+			OFP_ERR("[%s] failed to disable DSI clocks, rc=%d\n", display->name, clk_rc);
+			if (!rc)
+				rc = clk_rc;
 		}
 	}
 
@@ -1404,7 +1404,7 @@ error:
 
 int oplus_ofp_lhbm_pressed_icon_gamma_update_NT37707(void *dsi_display)
 {
-	bool calibrated = false;
+	static bool calibrated = false;
 	unsigned char rx_buf_R[2] = {0};
 	unsigned char rx_buf_G[2] = {0};
 	unsigned char rx_buf_B[2] = {0};
@@ -2006,7 +2006,7 @@ int oplus_ofp_cmd_sequence_control(void *sde_connector, unsigned int *te_count, 
 
 	OFP_DEBUG("start\n");
 
-	if (!c_conn) {
+	if (!c_conn || !te_count || !delay_us) {
 		OFP_ERR("Invalid c_conn params\n");
 		return -EINVAL;
 	}
@@ -2035,14 +2035,8 @@ int oplus_ofp_cmd_sequence_control(void *sde_connector, unsigned int *te_count, 
 	}
 
 	cmd_enc = to_sde_encoder_phys_cmd(phys_enc);
-	if (!phys_enc) {
+	if (!cmd_enc) {
 		OFP_ERR("Invalid cmd_enc params\n");
-		return -EINVAL;
-	}
-
-	te_timestamp = list_last_entry(&cmd_enc->te_timestamp_list, struct sde_encoder_phys_cmd_te_timestamp, list);
-	if (!te_timestamp) {
-		OFP_ERR("Invalid te_timestamp params\n");
 		return -EINVAL;
 	}
 
@@ -2053,10 +2047,29 @@ int oplus_ofp_cmd_sequence_control(void *sde_connector, unsigned int *te_count, 
 		return -EINVAL;
 	}
 
+	refresh_rate = display->panel->cur_mode->timing.refresh_rate;
+	if (!refresh_rate) {
+		OFP_ERR("Invalid refresh_rate\n");
+		return -EINVAL;
+	}
+
+	{
+		unsigned long flags;
+
+		spin_lock_irqsave(phys_enc->enc_spinlock, flags);
+		if (list_empty(&cmd_enc->te_timestamp_list)) {
+			spin_unlock_irqrestore(phys_enc->enc_spinlock, flags);
+			OFP_ERR("te_timestamp_list is empty\n");
+			return -EINVAL;
+		}
+		te_timestamp = list_last_entry(&cmd_enc->te_timestamp_list,
+			struct sde_encoder_phys_cmd_te_timestamp, list);
+		last_te_timestamp = te_timestamp->timestamp;
+		spin_unlock_irqrestore(phys_enc->enc_spinlock, flags);
+	}
+
 	OPLUS_OFP_TRACE_BEGIN("oplus_ofp_cmd_sequence_control");
 
-	last_te_timestamp = te_timestamp->timestamp;
-	refresh_rate = display->panel->cur_mode->timing.refresh_rate;
 	us_per_frame = 1000000/refresh_rate;
 
 	interval_us = ktime_to_us(ktime_sub(ktime_get(), last_te_timestamp)) % us_per_frame;
@@ -3117,45 +3130,45 @@ static int oplus_ofp_lhbm_pressed_icon_grayscale_update(void *dsi_panel, unsigne
 	} else if (!oplus_panel_pwm_onepulse_is_enabled(panel)) {
 		if (((oplus_last_backlight == 0x0000) || (oplus_last_backlight > 0x0700) || pwm_is_changing)
 				&& ((bl_level > 0x0000) && (bl_level <= 0x0700))) {
-			cmds[1].msg.tx_buf = (const void *)tx_buf_0;
+			memcpy((void *)cmds[1].msg.tx_buf, tx_buf_0, sizeof(tx_buf_0));
 			need_to_update_grayscale = true;
 		} else if (((oplus_last_backlight <= 0x0700) || (oplus_last_backlight > 0x08F0) || pwm_is_changing)
 						&& ((bl_level > 0x0700) && (bl_level <= 0x08F0))) {
-			cmds[1].msg.tx_buf = (const void *)tx_buf_1;
+			memcpy((void *)cmds[1].msg.tx_buf, tx_buf_1, sizeof(tx_buf_1));
 			need_to_update_grayscale = true;
 		} else if (((oplus_last_backlight <= 0x08F0) || (oplus_last_backlight > 0x0A88) || pwm_is_changing)
 						&& ((bl_level > 0x08F0) && (bl_level <= 0x0A88))) {
-			cmds[1].msg.tx_buf = (const void *)tx_buf_2;
+			memcpy((void *)cmds[1].msg.tx_buf, tx_buf_2, sizeof(tx_buf_2));
 			need_to_update_grayscale = true;
 		} else if (((oplus_last_backlight <= 0x0A88) || (oplus_last_backlight > 0x0C00) || pwm_is_changing)
 						&& ((bl_level > 0x0A88) && (bl_level <= 0x0C00))) {
-			cmds[1].msg.tx_buf = (const void *)tx_buf_3;
+			memcpy((void *)cmds[1].msg.tx_buf, tx_buf_3, sizeof(tx_buf_3));
 			need_to_update_grayscale = true;
 		} else if (((oplus_last_backlight <= 0x0C00) || (oplus_last_backlight > 0x0DBB) || pwm_is_changing)
 						&& ((bl_level > 0x0C00) && (bl_level <= 0x0DBB))) {
-			cmds[1].msg.tx_buf = (const void *)tx_buf_4;
+			memcpy((void *)cmds[1].msg.tx_buf, tx_buf_4, sizeof(tx_buf_4));
 			need_to_update_grayscale = true;
 		}
 	} else {
 		if (((oplus_last_backlight == 0x0000) || (oplus_last_backlight > 0x0700) || pwm_is_changing)
 				&& ((bl_level > 0x0000) && (bl_level <= 0x0700))) {
-			cmds[1].msg.tx_buf = (const void *)tx_buf_5;
+			memcpy((void *)cmds[1].msg.tx_buf, tx_buf_5, sizeof(tx_buf_5));
 			need_to_update_grayscale = true;
 		} else if (((oplus_last_backlight <= 0x0700) || (oplus_last_backlight > 0x08F0) || pwm_is_changing)
 						&& ((bl_level > 0x0700) && (bl_level <= 0x08F0))) {
-			cmds[1].msg.tx_buf = (const void *)tx_buf_6;
+			memcpy((void *)cmds[1].msg.tx_buf, tx_buf_6, sizeof(tx_buf_6));
 			need_to_update_grayscale = true;
 		} else if (((oplus_last_backlight <= 0x08F0) || (oplus_last_backlight > 0x0A88) || pwm_is_changing)
 						&& ((bl_level > 0x08F0) && (bl_level <= 0x0A88))) {
-			cmds[1].msg.tx_buf = (const void *)tx_buf_7;
+			memcpy((void *)cmds[1].msg.tx_buf, tx_buf_7, sizeof(tx_buf_7));
 			need_to_update_grayscale = true;
 		} else if (((oplus_last_backlight <= 0x0A88) || (oplus_last_backlight > 0x0C00) || pwm_is_changing)
 						&& ((bl_level > 0x0A88) && (bl_level <= 0x0C00))) {
-			cmds[1].msg.tx_buf = (const void *)tx_buf_8;
+			memcpy((void *)cmds[1].msg.tx_buf, tx_buf_8, sizeof(tx_buf_8));
 			need_to_update_grayscale = true;
 		} else if (((oplus_last_backlight <= 0x0C00) || (oplus_last_backlight > 0x0DBB) || pwm_is_changing)
 						&& ((bl_level > 0x0C00) && (bl_level <= 0x0DBB))) {
-			cmds[1].msg.tx_buf = (const void *)tx_buf_9;
+			memcpy((void *)cmds[1].msg.tx_buf, tx_buf_9, sizeof(tx_buf_9));
 			need_to_update_grayscale = true;
 		}
 	}
@@ -3196,14 +3209,14 @@ int oplus_ofp_lhbm_pressed_icon_grayscale_update_NT37707(void *dsi_panel, unsign
 		return 0;
 	}
 
-	display = to_dsi_display(panel->host);
-	if (!display) {
-		OFP_ERR("Invalid display param\n");
+	if (!panel || !panel->host || !panel->cur_mode || !panel->cur_mode->priv_info || !p_oplus_ofp_params) {
+		OFP_ERR("Invalid params\n");
 		return -EINVAL;
 	}
 
-	if (!panel || !panel->cur_mode || !panel->cur_mode->priv_info || !p_oplus_ofp_params) {
-		OFP_ERR("Invalid params\n");
+	display = to_dsi_display(panel->host);
+	if (!display) {
+		OFP_ERR("Invalid display param\n");
 		return -EINVAL;
 	}
 
@@ -3220,29 +3233,41 @@ int oplus_ofp_lhbm_pressed_icon_grayscale_update_NT37707(void *dsi_panel, unsign
 	cmds = panel->cur_mode->priv_info->cmd_sets[DSI_CMD_LHBM_PRESSED_ICON_GRAYSCALE_NT37707].cmds;
 	lcm_cmd_count = panel->cur_mode->priv_info->cmd_sets[DSI_CMD_LHBM_PRESSED_ICON_GRAYSCALE_NT37707].count;
 
+	if (lcm_cmd_count < 3 || !cmds || !cmds[2].msg.tx_buf || cmds[2].msg.tx_len < sizeof(tx_buf_0)) {
+		OFP_DEBUG("Invalid DSI_CMD_LHBM_PRESSED_ICON_GRAYSCALE_NT37707 cmd sets\n");
+		return -EINVAL;
+	}
+
 	if (((bl_level <= 0x0482) && (bl_level > 0x0000))) {
-		cmds[2].msg.tx_buf = (const void *)tx_buf_0;
+		memcpy((void *)cmds[2].msg.tx_buf, tx_buf_0, sizeof(tx_buf_0));
 		need_to_update_grayscale = true;
 	} else if (((bl_level > 0x0482) && (bl_level <= 0x074C))) {
-		tx_buf_1[1] = (2048 * (bl_level - 1154) / (1869 - 1154)) >> 8;
-		tx_buf_1[2] = (2048 * (bl_level - 1154) / (1869 - 1154)) & 0xFF;
+		int val = 2048 * (int)(bl_level - 1154) / (1869 - 1154);
+
+		tx_buf_1[1] = (val >> 8) & 0xFF;
+		tx_buf_1[2] = val & 0xFF;
 		tx_buf_1[3] = 4020 >> 8;
 		tx_buf_1[4] = 4020 & 0xFF;
-		cmds[2].msg.tx_buf = (const void *)tx_buf_1;
+		memcpy((void *)cmds[2].msg.tx_buf, tx_buf_1, sizeof(tx_buf_1));
 		need_to_update_grayscale = true;
 	} else if (((bl_level > 0x074D) && (bl_level <= 0x0DBB))) {
-		tx_buf_1[1] = ((2362 - 2048) * (bl_level - 1869) / (3515 - 1869) + 2048) >> 8;
-		tx_buf_1[2] = ((2362 - 2048) * (bl_level - 1869) / (3515 - 1869) + 2048) & 0xFF;
+		int val = (2362 - 2048) * (int)(bl_level - 1869) / (3515 - 1869) + 2048;
+
+		tx_buf_1[1] = (val >> 8) & 0xFF;
+		tx_buf_1[2] = val & 0xFF;
 		tx_buf_1[3] = 4020 >> 8;
 		tx_buf_1[4] = 4020 & 0xFF;
-		cmds[2].msg.tx_buf = (const void *)tx_buf_1;
+		memcpy((void *)cmds[2].msg.tx_buf, tx_buf_1, sizeof(tx_buf_1));
 		need_to_update_grayscale = true;
 	} else if (((bl_level > 0x0DBB) && (bl_level <= 0x0FFE))) {
-		tx_buf_1[1] = ((2048 - 2362) * (bl_level - 3515) / (4095 - 3515) + 2362) >> 8;
-		tx_buf_1[2] = ((2048 - 2362) * (bl_level - 3515) / (4095 - 3515) + 2362) & 0xFF;
-		tx_buf_1[3] = ((bl_level - 3515) / (4095 - 3515) * (4095 - 4020) + 4020) >> 8;
-		tx_buf_1[4] = ((bl_level - 3515) / (4095 - 3515) * (4095 - 4020) + 4020) & 0xFF;
-		cmds[2].msg.tx_buf = (const void *)tx_buf_1;
+		int val1 = 2362 - (2362 - 2048) * (int)(bl_level - 3515) / (4095 - 3515);
+		int val2 = (int)(bl_level - 3515) * (4095 - 4020) / (4095 - 3515) + 4020;
+
+		tx_buf_1[1] = (val1 >> 8) & 0xFF;
+		tx_buf_1[2] = val1 & 0xFF;
+		tx_buf_1[3] = (val2 >> 8) & 0xFF;
+		tx_buf_1[4] = val2 & 0xFF;
+		memcpy((void *)cmds[2].msg.tx_buf, tx_buf_1, sizeof(tx_buf_1));
 		need_to_update_grayscale = true;
 	}
 	if (need_to_update_grayscale) {
@@ -3922,6 +3947,8 @@ int oplus_ofp_power_mode_handle(void *dsi_display, int power_mode)
 		break;
 
 	case SDE_MODE_DPMS_OFF:
+		if (oplus_ofp_local_hbm_unlocking_acceleration_is_enabled() && p_oplus_ofp_params->timer.base)
+			hrtimer_cancel(&p_oplus_ofp_params->timer);
 		if (p_oplus_ofp_params->doze_active) {
 			p_oplus_ofp_params->doze_active = false;
 			OFP_INFO("oplus_ofp_doze_active:%d\n", p_oplus_ofp_params->doze_active);

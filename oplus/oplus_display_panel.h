@@ -46,7 +46,7 @@ typedef int oplus_panel_feature(void *data);
 static dev_t dev_num = 0;
 static struct class *panel_class;
 static struct device *panel_dev;
-static int panel_ref = 0;
+static atomic_t panel_ref = ATOMIC_INIT(0);
 static struct cdev panel_cdev;
 
 #define APOLLO_BACKLIGHT_LENS 4096*9

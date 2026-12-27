@@ -157,7 +157,7 @@ int oplus_display_status_check_mipi_err_gpio(struct dsi_display *display)
 
 	mipi_err_gpio_value = gpio_get_value(panel->esd_config.mipi_err_flag_gpio);
 
-	LCD_INFO("esd mipi err flag status : %d\n", mipi_err_gpio_value);
+	LCD_DEBUG("esd mipi err flag status : %d\n", mipi_err_gpio_value);
 	if (mipi_err_gpio_value == 0) {
 		LCD_ERR("esd mipi err flag check failed, mipi_err_gpio_value = %d\n", mipi_err_gpio_value);
 		cnt += scnprintf(payload + cnt, sizeof(payload) - cnt, "DisplayDriverID@@408$$");

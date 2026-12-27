@@ -219,7 +219,8 @@ int oplus_panel_global_hbm_mapping(struct dsi_panel *panel, u32 *backlight_level
 		break;
 	case GLOBAL_HBM_CASE_2:
 		if (bl_lvl > panel->bl_config.bl_normal_max_level) {
-			if (panel->bl_config.global_hbm_scale_mapping) {
+			if (panel->bl_config.global_hbm_scale_mapping &&
+			    panel->bl_config.bl_max_level > panel->bl_config.bl_normal_max_level) {
 				bl_lvl = (bl_lvl - panel->bl_config.bl_normal_max_level) * 100000
 						/ (panel->bl_config.bl_max_level - panel->bl_config.bl_normal_max_level)
 						* (panel->bl_config.bl_max_level - panel->bl_config.global_hbm_threshold)
@@ -247,12 +248,12 @@ int oplus_panel_global_hbm_mapping(struct dsi_panel *panel, u32 *backlight_level
 				global_hbm_switch_cmd = DSI_CMD_HBM_ENTER_SWITCH;
 			}
 			global_hbm_dly = true;
-			bl_lvl = backlight_600_800nit_buf[bl_lvl - HBM_BASE_600NIT];
+			bl_lvl = backlight_600_800nit_buf[min_t(u32, bl_lvl - HBM_BASE_600NIT, ARRAY_SIZE(backlight_600_800nit_buf) - 1)];
 		} else if (bl_lvl > PANEL_MAX_NOMAL_BRIGHTNESS) {
 			if (oplus_global_hbm_flags) {
 				global_hbm_switch_cmd = DSI_CMD_HBM_EXIT_SWITCH;
 			}
-			bl_lvl = backlight_500_600nit_buf[bl_lvl - PANEL_MAX_NOMAL_BRIGHTNESS];
+			bl_lvl = backlight_500_600nit_buf[min_t(u32, bl_lvl - PANEL_MAX_NOMAL_BRIGHTNESS, ARRAY_SIZE(backlight_500_600nit_buf) - 1)];
 		}
 		break;
 	default:
@@ -263,7 +264,7 @@ int oplus_panel_global_hbm_mapping(struct dsi_panel *panel, u32 *backlight_level
 	bl_lvl = bl_lvl < panel->bl_config.bl_max_level ? bl_lvl :
 			panel->bl_config.bl_max_level;
 
-	if (global_hbm_switch_cmd > 0) {
+	if (global_hbm_switch_cmd > 0 && panel->cur_mode && panel->cur_mode->priv_info) {
 		/* Update the 0x51 value when sending hbm enter/exit command */
 		cmds = panel->cur_mode->priv_info->cmd_sets[global_hbm_switch_cmd].cmds;
 		count = panel->cur_mode->priv_info->cmd_sets[global_hbm_switch_cmd].count;
@@ -335,18 +336,18 @@ void oplus_panel_directional_onepulse_poweron_handle(
 	struct dsi_panel *panel,
 	u32 pwm_switch_state_last) {
 	ktime_t cur_time;
-	u32 interval;
-	u32 delay;
+	s64 interval;
+	s64 delay;
 
 	if (oplus_panel_pwm_onepulse_is_enabled(panel) && pwm_switch_state_last != panel->pwm_params.oplus_pwm_switch_state) {
 		if (oplus_last_backlight == 0 || oplus_last_backlight == 1) {
 			/* first power on backlight */
 			cur_time = ktime_get();
 			interval = ktime_to_us(ktime_sub(cur_time, aod_off_te_timestamp));
-			if (interval < 34000) {
+			if (interval >= 0 && interval < 34000) {
 				/* delay cmd to the next frame of aod_off for preventing black screen */
 				delay = 34000 - interval;
-				LCD_INFO("need to delay for the interval between the te of aod off and cur time was %d\n", delay);
+				LCD_INFO("need to delay for the interval between the te of aod off and cur time was %lld\n", delay);
 				usleep_range(delay, delay + 200);
 			}
 		}

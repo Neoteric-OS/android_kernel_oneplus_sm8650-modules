@@ -180,7 +180,7 @@ int oplus_display_panel_get_pwr(void *data)
 			return ret;
 		} else {
 			panel_vol->panel_cur = ret;
-			LCD_ERR("[id min cur max] = [%u32, %u32, %u32, %u32]\n",
+			LCD_ERR("[id min cur max] = [%u, %u, %u, %u]\n",
 				vol_id, panel_vol->panel_min,
 				panel_vol->panel_cur, panel_vol->panel_max);
 			return 0;
@@ -289,6 +289,10 @@ int oplus_display_panel_regulator_control(void *data) {
 		return -1;
 	}
 	temp_display = get_main_display();
+	if (!temp_display || !temp_display->panel) {
+		LCD_ERR("display or panel is null\n");
+		return -EINVAL;
+	}
 	if(temp_save == 0) {
 		dsi_pwr_enable_regulator(&temp_display->panel->power_info, false);
 	} else if (temp_save == 1) {

@@ -71,7 +71,7 @@
 
 /* -------------------- parameters -------------------- */
 /* log level config */
-unsigned int oplus_adfr_log_level = OPLUS_ADFR_LOG_LEVEL_DEBUG;
+unsigned int oplus_adfr_log_level = OPLUS_ADFR_LOG_LEVEL_WARN;
 EXPORT_SYMBOL(oplus_adfr_log_level);
 /* dual display id */
 unsigned int oplus_adfr_display_id = OPLUS_ADFR_PRIMARY_DISPLAY;
@@ -2410,6 +2410,8 @@ int oplus_adfr_te_source_vsync_switch_set_pinctrl_state(void *dsi_panel, bool en
 		state = p_oplus_adfr_params->te1_suspend;
 	}
 
+	if (IS_ERR_OR_NULL(state))
+		return -EINVAL;
 	rc = pinctrl_select_state(panel->pinctrl.pinctrl, state);
 	if (rc) {
 		ADFR_ERR("[%s] failed to set pin state, rc=%d\n", panel->name, rc);
@@ -4353,9 +4355,9 @@ int oplus_adfr_osync_threshold_lines_update(void *drm_connector, unsigned int *t
 
 	/* correct the ap window setting to be less than the ddic window */
 	if (yres > 3216) {
-		*threshold_lines = *threshold_lines - 110 - 110;
+		*threshold_lines = (*threshold_lines > 220) ? (*threshold_lines - 220) : 0;
 	} else {
-		*threshold_lines = *threshold_lines - 100 - 100;
+		*threshold_lines = (*threshold_lines > 200) ? (*threshold_lines - 200) : 0;
 	}
 
 	ADFR_DEBUG("threshold_lines=%u\n", *threshold_lines);
@@ -5153,7 +5155,7 @@ int oplus_adfr_resend_osync_cmd(void *dsi_display)
 	unsigned int h_skew = OPLUS_ADFR;
 	struct dsi_display *display = dsi_display;
 	struct sde_connector *c_conn = NULL;
-	struct msm_display_conn_params params;
+	struct msm_display_conn_params params = {0};
 	struct oplus_adfr_params *p_oplus_adfr_params = NULL;
 
 	ADFR_DEBUG("start\n");
@@ -6173,11 +6175,14 @@ ssize_t oplus_display_set_high_precision_rscc(struct kobject *obj,
 
 	if (!oplus_adfr_is_supported(p_oplus_adfr_params) || !oplus_adfr_high_precision_sa_mode_is_enabled(p_oplus_adfr_params)) {
 		ADFR_DEBUG("sa high precision mode is not enabled\n");
-		return 0;
+		return -EOPNOTSUPP;
 	}
 
 	OPLUS_ADFR_TRACE_BEGIN("oplus_display_set_high_precision_rscc");
-	sscanf(buf, "%du", &(p_oplus_adfr_params->high_precision_rscc_state));
+	if (kstrtouint(buf, 10, &(p_oplus_adfr_params->high_precision_rscc_state))) {
+		OPLUS_ADFR_TRACE_END("oplus_display_set_high_precision_rscc");
+		return -EINVAL;
+	}
 	if (p_oplus_adfr_params->high_precision_rscc_state == OPLUS_ADFR_RSCC_CLK_STATE)
 		priv_info->disable_rsc_solver = true;
 	else

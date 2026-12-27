@@ -236,13 +236,15 @@ int oplus_panel_pwm_extend_mode_wait_te(struct dsi_panel *panel, u32 pwm_switch_
 {
 	int rc = 0;
 	unsigned int time_interval = 0;
-	unsigned int refresh_rate = panel->cur_mode->timing.refresh_rate;
-	unsigned int last_refresh_rate = panel->last_refresh_rate;
+	unsigned int refresh_rate;
+	unsigned int last_refresh_rate;
 
 	if (!panel || !panel->cur_mode) {
 		LCD_ERR("[DISP][ERR][%s:%d]Invalid panel params\n", __func__, __LINE__);
 		return -EINVAL;
 	}
+	refresh_rate = panel->cur_mode->timing.refresh_rate;
+	last_refresh_rate = panel->last_refresh_rate;
 
 	if (panel->pwm_params.pwm_power_on && panel->pwm_params.pwm_switch_support_extend_mode) {
 		panel->pwm_params.pwm_power_on = false;
@@ -306,13 +308,15 @@ int oplus_panel_pwm_extend_mode_wait_te(struct dsi_panel *panel, u32 pwm_switch_
 int oplus_panel_pwm_switch_wait_te_tx_cmd(struct dsi_panel *panel, u32 pwm_switch_cmd)
 {
 	int rc = 0;
-	unsigned int refresh_rate = panel->cur_mode->timing.refresh_rate;
-	unsigned int last_refresh_rate = panel->last_refresh_rate;
+	unsigned int refresh_rate;
+	unsigned int last_refresh_rate;
 
 	if (!panel || !panel->cur_mode) {
 		LCD_ERR("[DISP][ERR][%s:%d]Invalid panel params\n", __func__, __LINE__);
 		return -EINVAL;
 	}
+	refresh_rate = panel->cur_mode->timing.refresh_rate;
+	last_refresh_rate = panel->last_refresh_rate;
 
 	if (panel->pwm_params.pwm_power_on) {
 		rc = dsi_panel_tx_cmd_set(panel, pwm_switch_cmd);
@@ -389,7 +393,6 @@ inline bool oplus_panel_pwm_onepulse_is_used(struct dsi_panel *panel)
 
 	if (oplus_panel_pwm_onepulse_is_enabled(panel)) {
 		if (panel->pwm_params.pwm_switch_support_dc) {
-			LCD_ERR("oplus_panel \n");
 			return true;
 		} else if (panel->pwm_params.oplus_pwm_switch_state == PWM_SWITCH_DC_STATE) {
 			return true;
@@ -893,7 +896,8 @@ ssize_t oplus_set_pwm_turbo_debug(struct kobject *obj,
 		return rc;
 	}
 
-	sscanf(buf, "%du", &enabled);
+	if (kstrtoint(buf, 10, &enabled))
+		return -EINVAL;
 	LCD_INFO("Set pwm turbo status: %d\n", enabled);
 
 	mutex_lock(&display->display_lock);

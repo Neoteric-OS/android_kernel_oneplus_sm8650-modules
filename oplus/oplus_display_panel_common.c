@@ -146,6 +146,8 @@ int oplus_display_panel_get_oplus_max_brightness(void *buf)
 	struct dsi_display *display = get_main_display();
 	if (panel_id == 1)
 		display = get_sec_display();
+	if (!display || !display->panel)
+		return -EINVAL;
 
 	(*max_brightness) = display->panel->bl_config.bl_normal_max_level;
 
@@ -159,6 +161,8 @@ int oplus_display_panel_get_max_brightness(void *buf)
 	struct dsi_display *display = get_main_display();
 	if (panel_id == 1)
 		display = get_sec_display();
+	if (!display || !display->panel)
+		return -EINVAL;
 
 	if (oplus_debug_max_brightness == 0) {
 		(*max_brightness) = display->panel->bl_config.bl_normal_max_level;
@@ -185,6 +189,8 @@ int oplus_display_panel_get_lcd_max_brightness(void *buf)
 	struct dsi_display *display = get_main_display();
 	if (panel_id == 1)
 		display = get_sec_display();
+	if (!display || !display->panel)
+		return -EINVAL;
 
 	(*lcd_max_backlight) = display->panel->bl_config.bl_max_level;
 
@@ -202,6 +208,8 @@ int oplus_display_panel_get_brightness(void *buf)
 	struct dsi_display *display = get_main_display();
 	if (panel_id == 1)
 		display = get_sec_display();
+	if (!display || !display->panel)
+		return -EINVAL;
 
 	(*brightness) = display->panel->bl_config.bl_level;
 
@@ -1070,7 +1078,7 @@ int oplus_display_panel_set_reg(void *data)
 		return -EFAULT;
 	}
 
-	if (reg_rw->lens > PANEL_IOCTL_BUF_MAX) {
+	if (reg_rw->lens > PANEL_IOCTL_BUF_MAX || reg_rw->lens >= PANEL_TX_MAX_BUF) {
 		LCD_ERR("error: wrong input reg len\n");
 		return -EINVAL;
 	}
@@ -1511,7 +1519,8 @@ int oplus_panel_set_ffc_kickoff_lock(struct dsi_panel *panel)
 	int rc = 0;
 
 	mutex_lock(&panel->oplus_ffc_lock);
-	panel->oplus_priv.ffc_delay_frames--;
+	if (panel->oplus_priv.ffc_delay_frames > 0)
+		panel->oplus_priv.ffc_delay_frames--;
 	if (panel->oplus_priv.ffc_delay_frames) {
 		mutex_unlock(&panel->oplus_ffc_lock);
 		return rc;
@@ -1665,7 +1674,7 @@ int oplus_panel_parse_ffc_config(struct dsi_panel *panel)
 		rc = -EINVAL;
 		goto error;
 	}
-	if (length & 0x1) {
+	if (!length || (length % (2 * sizeof(u32))) != 0) {
 		LCD_ERR("[%s] syntax error for oplus,clk-osc-sequence\n",
 				panel->oplus_priv.vendor_name);
 		rc = -EINVAL;
@@ -1987,6 +1996,8 @@ int oplus_display_update_dbv(struct dsi_panel *panel)
 
 	cmds = mode->priv_info->cmd_sets[DSI_CMD_SKIPFRAME_DBV].cmds;
 	a_size = mode->priv_info->cmd_sets[DSI_CMD_SKIPFRAME_DBV].count;
+	if (a_size < 21 || a_size > ARRAY_SIZE(temp_dbv_cmd))
+		return -EINVAL;
 
 	for(i = 0; i < a_size; i++) {
 		temp_dbv_cmd[i].count = cmds[i].msg.tx_len;

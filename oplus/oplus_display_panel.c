@@ -122,6 +122,8 @@ int oplus_display_fix_apollo_level(void)
 		return -1;
 	}
 
+	if (!p_apollo_backlight || !p_apollo_backlight->vaddr)
+		return -EINVAL;
 	if (!p_apollo_backlight->bl_fix) {
 		if (apollo_id[0] == APOLLO_BL_4096) {
 			p_apollo_backlight->bl_id_lens = APOLLO_BL_4096;
@@ -136,6 +138,7 @@ int oplus_display_fix_apollo_level(void)
 		} else {
 			p_apollo_backlight->bl_id_lens = -1;
 			p_apollo_backlight->bl_fix = false;
+			return -EINVAL;
 		}
 	}
 
@@ -150,9 +153,16 @@ static int oplus_display_set_apollo_backlight_value(void *data)
 	int index = p_apollo->index;
 	int ret = 0;
 
+	if (!p_apollo_backlight)
+		return -EINVAL;
 	ret = oplus_display_fix_apollo_level();
 	if (ret != 0) {
 		return ret;
+	}
+	if (index < 0 || index >= p_apollo_backlight->bl_id_lens) {
+		LCD_ERR("invalid apollo backlight index %d (max %d)\n",
+			index, p_apollo_backlight->bl_id_lens);
+		return -EINVAL;
 	}
 
 	p_apollo_backlight->panel_bl_list[index] = p_apollo->bl_level;
@@ -178,7 +188,15 @@ static void panel_unmap_dma_buf(struct dma_buf_attachment *attachment,
 
 static void panel_dmabuf_release(struct dma_buf *dma_buf)
 {
-	kfree(p_apollo_backlight->vaddr);
+	if (p_apollo_backlight) {
+		if (p_apollo_backlight->vaddr) {
+			free_pages((unsigned long)p_apollo_backlight->vaddr,
+				get_order(p_apollo_backlight->buf_size));
+			p_apollo_backlight->vaddr = NULL;
+		}
+		kfree(p_apollo_backlight);
+		p_apollo_backlight = NULL;
+	}
 }
 
 static int panel_dmabuf_mmap(struct dma_buf *dma_buf, struct vm_area_struct *vma)
@@ -214,11 +232,7 @@ static int oplus_export_dmabuf(int buf_size)
 	char *bl_addr = NULL;
 	int page_order = 0;
 
-	if (buf_size%PAGE_SIZE != 0) {
-		page_order = buf_size/PAGE_SIZE + 1;
-	} else {
-		page_order = buf_size/PAGE_SIZE;
-	}
+	page_order = get_order(buf_size);
 
 	p_apollo_backlight = kzalloc(sizeof(struct oplus_apollo_backlight_list), GFP_KERNEL);
 	if (!p_apollo_backlight) {
@@ -238,7 +252,7 @@ static int oplus_export_dmabuf(int buf_size)
 	sprintf(bl_addr, "dma test!");
 
 	oplus_exp_info.ops = &oplus_dmabuf_ops;
-	oplus_exp_info.size = page_order*PAGE_SIZE;
+	oplus_exp_info.size = PAGE_SIZE << page_order;
 	oplus_exp_info.flags = O_CLOEXEC;
 	oplus_exp_info.priv = p_apollo_backlight;
 
@@ -249,7 +263,7 @@ static int oplus_export_dmabuf(int buf_size)
 		goto err_export_dmabuf;
 	}
 
-	p_apollo_backlight->buf_size = page_order*PAGE_SIZE;
+	p_apollo_backlight->buf_size = PAGE_SIZE << page_order;
 	p_apollo_backlight->dmabuf = dmabuf;
 	p_apollo_backlight->vaddr = (void *)vaddr;
 	p_apollo_backlight->apollo_bl_list = (unsigned short *)vaddr;
@@ -267,22 +281,18 @@ err_export_dmabuf:
 	free_pages(vaddr, page_order);
 err_dmabuf:
 	kfree(p_apollo_backlight);
+	p_apollo_backlight = NULL;
 err_backlightbuf:
 	return retcode;
 }
 
 static int panel_open(struct inode *inode, struct file *filp)
 {
-	if (panel_ref > 3) {
+	if (atomic_inc_return(&panel_ref) > 4) {
+		atomic_dec(&panel_ref);
 		LCD_ERR("panel has already open\n");
-		return -1;
+		return -EBUSY;
 	}
-
-	if (panel_ref == 1) {
-		try_module_get(THIS_MODULE);
-	}
-
-	++panel_ref;
 
 	return 0;
 }
@@ -321,7 +331,8 @@ long panel_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	oplus_panel_feature *func = NULL;
 	int retcode = -EINVAL;
 
-	if ((nr >= PANEL_COMMOND_MAX) || (nr <= PANEL_COMMOND_BASE)) {
+	if ((nr >= PANEL_COMMOND_MAX) || (nr >= ARRAY_SIZE(panel_ioctls)) ||
+	    (nr <= PANEL_COMMOND_BASE)) {
 		LCD_ERR("invalid cmd\n");
 		return retcode;
 	}
@@ -329,13 +340,13 @@ long panel_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	ioctl = &panel_ioctls[nr];
 	func = ioctl->func;
 
-	if (unlikely(!func)) {
-		LCD_ERR("no function\n");
-		retcode = -EINVAL;
-		return retcode;
+	if (unlikely(!func) || _IOC_TYPE(cmd) != _IOC_TYPE(ioctl->cmd)) {
+		LCD_ERR("no function or invalid ioctl type\n");
+		return -EINVAL;
 	}
 
-	in_size = out_size = drv_size = PANEL_IOCTL_SIZE(cmd);
+	drv_size = PANEL_IOCTL_SIZE(ioctl->cmd);
+	in_size = out_size = min(PANEL_IOCTL_SIZE(cmd), drv_size);
 
 	if ((cmd & ioctl->cmd & IOC_IN) == 0) {
 		in_size = 0;
@@ -405,8 +416,7 @@ err_panel:
 
 int panel_release(struct inode *inode, struct file *filp)
 {
-	--panel_ref;
-	module_put(THIS_MODULE);
+	atomic_dec(&panel_ref);
 	LCD_INFO("panel release\n");
 
 	return 0;
@@ -445,6 +455,7 @@ int oplus_display_panel_init(void)
 	panel_class = class_create(OPLUS_PANEL_CLASS_NAME);
 
 	if (IS_ERR(panel_class)) {
+		rc = PTR_ERR(panel_class);
 		LCD_ERR("class create error\n");
 		goto err_class_create;
 	}
@@ -460,6 +471,7 @@ int oplus_display_panel_init(void)
 	panel_dev = device_create(panel_class, NULL, dev_num, NULL, OPLUS_PANEL_NAME);
 
 	if (IS_ERR(panel_dev)) {
+		rc = PTR_ERR(panel_dev);
 		LCD_ERR("device create error\n");
 		goto err_device_create;
 	}
@@ -467,6 +479,7 @@ int oplus_display_panel_init(void)
 	rc = oplus_export_dmabuf(APOLLO_BACKLIGHT_LENS);
 	if (rc < 0) {
 		LCD_ERR("dmabuf alloc fail\n");
+		device_destroy(panel_class, dev_num);
 		goto err_device_create;
 	}
 
