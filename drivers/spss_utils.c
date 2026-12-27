@@ -489,7 +489,7 @@ static int spss_handle_set_fw_and_apps_cmac(struct spss_ioc_set_fw_and_apps_cmac
 
 	/* copy the saved cmacs from user buffer to loacl variable */
 	ret = copy_from_user(fw_and_apps_cmacs, cmac_buf_ptr, cmac_buf_size);
-	if (ret < 0) {
+	if (ret) {
 		pr_err("copy_from_user() from cmac_buf_ptr failed.\n");
 		return -EFAULT;
 	}
@@ -721,6 +721,11 @@ exit_unreg_chrdev_region:
 
 static void spss_utils_destroy_chardev(void)
 {
+	if (spss_utils_dev->cdev) {
+		cdev_del(spss_utils_dev->cdev);
+		kfree(spss_utils_dev->cdev);
+		spss_utils_dev->cdev = NULL;
+	}
 	device_destroy(spss_utils_dev->driver_class, spss_utils_dev->device_no);
 	class_destroy(spss_utils_dev->driver_class);
 	unregister_chrdev_region(spss_utils_dev->device_no, 1);
@@ -1248,6 +1253,12 @@ static int spss_probe(struct platform_device *pdev)
 	if (spss_utils_dev == NULL)
 		return -ENOMEM;
 
+	for (i = 0 ; i < SPSS_NUM_EVENTS; i++) {
+		init_completion(&spss_events[i]);
+		spss_events_signaled[i] = false;
+	}
+	mutex_init(&event_lock);
+
 	ret = spss_utils_create_chardev(dev);
 	if (ret < 0)
 		return ret;
@@ -1270,12 +1281,6 @@ static int spss_probe(struct platform_device *pdev)
 		iar_nb = NULL;
 	}
 
-	for (i = 0 ; i < SPSS_NUM_EVENTS; i++) {
-		init_completion(&spss_events[i]);
-		spss_events_signaled[i] = false;
-	}
-	mutex_init(&event_lock);
-
 	is_iar_active = false;
 	is_ssr_disabled = false;
 
@@ -1289,8 +1294,10 @@ static int spss_remove(struct platform_device *pdev)
 	spss_utils_destroy_chardev();
 	spss_destroy_sysfs(spss_dev);
 
-	if (!iar_notif_handle && !iar_nb)
+	if (iar_notif_handle && iar_nb) {
 		qcom_unregister_ssr_notifier(iar_notif_handle, iar_nb);
+		iar_notif_handle = NULL;
+	}
 
 	kfree(iar_nb);
 	iar_nb = 0;

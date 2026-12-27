@@ -940,8 +940,13 @@ static int modify_dma_buf_addr(struct spcom_channel *ch, void *buf,
 	for (i = 0 ; i < ARRAY_SIZE(ch->dmabuf_array) ; i++) {
 		if (ch->dmabuf_array[i].handle == dma_buf) {
 			if (ch->dmabuf_array[i].attach != NULL) {
+#if (KERNEL_VERSION(6, 2, 0) <= LINUX_VERSION_CODE)
+				dma_buf_unmap_attachment_unlocked(ch->dmabuf_array[i].attach,
+						ch->dmabuf_array[i].sg, DMA_BIDIRECTIONAL);
+#else
 				dma_buf_unmap_attachment(ch->dmabuf_array[i].attach,
 						ch->dmabuf_array[i].sg, DMA_BIDIRECTIONAL);
+#endif
 				dma_buf_detach(dma_buf, ch->dmabuf_array[i].attach);
 			}
 			ch->dmabuf_array[i].attach = attach;
@@ -1263,12 +1268,14 @@ static int spcom_handle_unlock_ion_buf_command(struct spcom_channel *ch,
 
 	spcom_pr_dbg("Unlock ion buf ch [%s] fd [%d]\n", ch->name, fd);
 
-	dma_buf = dma_buf_get(fd);
-	if (IS_ERR_OR_NULL(dma_buf)) {
-		spcom_pr_err("fail to get dma buf handle\n");
-		return -EINVAL;
+	if (fd != (int) SPCOM_ION_FD_UNLOCK_ALL) {
+		dma_buf = dma_buf_get(fd);
+		if (IS_ERR_OR_NULL(dma_buf)) {
+			spcom_pr_err("fail to get dma buf handle\n");
+			return -EINVAL;
+		}
+		dma_buf_put(dma_buf);
 	}
-	dma_buf_put(dma_buf);
 
 	/* shared buf unlock doesn't involve any rx/tx data to SP. */
 	mutex_lock(&ch->lock);
@@ -1637,13 +1644,14 @@ static int spcom_device_open(struct inode *inode, struct file *filp)
 	mutex_lock(&ch->lock);
 	if (!spcom_is_channel_open(ch)) {
 		reinit_completion(&ch->connect);
+		mutex_unlock(&ch->lock);
 		/* channel was closed need to register drv again */
 		ret = spcom_register_rpmsg_drv(ch);
 		if (ret < 0) {
 			spcom_pr_err("register rpmsg driver failed %d\n", ret);
-			mutex_unlock(&ch->lock);
 			return ret;
 		}
+		mutex_lock(&ch->lock);
 	}
 	/* max number of channel clients reached */
 	if (ch->is_busy) {
@@ -2318,6 +2326,7 @@ static int spcom_send_message(void *arg, void *buffer, bool is_modified)
 		if (ch->is_server) {
 			mutex_unlock(&ch->shared_sync_lock);
 			spcom_pr_err("server spcom channel cannot be shared\n");
+			ret = -EINVAL;
 			goto send_message_err;
 		}
 		ch->active_pid = current_pid();
@@ -2385,8 +2394,8 @@ static int spcom_send_message(void *arg, void *buffer, bool is_modified)
 	if (ret)
 		spcom_pr_err("Tx failed: ch [%s], err [%d], timeout [%d]ms\n",
 			ch_name, ret, timeout_msec);
-
-	ret = msg_buf_sz;
+	else
+		ret = msg_buf_sz;
 
 send_message_err:
 
@@ -2866,12 +2875,14 @@ static int spcom_ioctl_handle_unlock_dmabuf_command(struct spcom_ioctl_dmabuf_lo
 	if (!ch)
 		return -ENODEV;
 
-	dma_buf = dma_buf_get(fd);
-	if (IS_ERR_OR_NULL(dma_buf)) {
-		spcom_pr_err("Failed to get dma buf handle, fd [%d]\n", fd);
-		return -EINVAL;
+	if (!unlock_all) {
+		dma_buf = dma_buf_get(fd);
+		if (IS_ERR_OR_NULL(dma_buf)) {
+			spcom_pr_err("Failed to get dma buf handle, fd [%d]\n", fd);
+			return -EINVAL;
+		}
+		dma_buf_put(dma_buf);
 	}
-	dma_buf_put(dma_buf);
 
 	mutex_lock(&ch->lock);
 
@@ -3154,6 +3165,11 @@ static int spcom_ioctl_handle_copy_and_send_message(void *arg, void *user_msg_bu
 	} else {
 		msg = (struct spcom_ioctl_message *)arg;
 		buffer_size = msg->buffer_size;
+	}
+
+	if (!buffer_size || buffer_size > SPCOM_MAX_RESPONSE_SIZE) {
+		spcom_pr_err("invalid buffer_size [%u]\n", buffer_size);
+		return -EINVAL;
 	}
 
 	msg_buffer_copy = kzalloc(buffer_size, GFP_KERNEL);
@@ -3625,9 +3641,14 @@ static void spcom_signal_rx_done(struct work_struct *ignored)
 				spcom_pr_dbg("ch [%s] rx aborted free %zd bytes\n",
 					ch->name, ch->actual_rx_size);
 				kfree(ch->rpmsg_rx_buf);
+				ch->rpmsg_rx_buf = NULL;
 				ch->actual_rx_size = 0;
 			}
-			goto rx_aborted;
+			mutex_unlock(&ch->lock);
+			kfree(rx_item->rpmsg_rx_buf);
+			kfree(rx_item);
+			spin_lock_irqsave(&spcom_dev->rx_lock, flags);
+			continue;
 		}
 		if (ch->rpmsg_rx_buf) {
 			spcom_pr_err("ch [%s] previous buffer not consumed %zd bytes\n",
@@ -3639,7 +3660,11 @@ static void spcom_signal_rx_done(struct work_struct *ignored)
 		if (!ch->is_server && (hdr->txn_id != ch->txn_id)) {
 			spcom_pr_err("ch [%s] client: rx dropped txn_id %d, ch->txn_id %d\n",
 				ch->name, hdr->txn_id, ch->txn_id);
-			goto rx_aborted;
+			mutex_unlock(&ch->lock);
+			kfree(rx_item->rpmsg_rx_buf);
+			kfree(rx_item);
+			spin_lock_irqsave(&spcom_dev->rx_lock, flags);
+			continue;
 		}
 		spcom_pr_dbg("ch[%s] rx txn_id %d, ch->txn_id %d, size=%d\n",
 			     ch->name, hdr->txn_id, ch->txn_id,
@@ -3656,11 +3681,6 @@ static void spcom_signal_rx_done(struct work_struct *ignored)
 		spin_lock_irqsave(&spcom_dev->rx_lock, flags);
 	}
 	spin_unlock_irqrestore(&spcom_dev->rx_lock, flags);
-	return;
-rx_aborted:
-	mutex_unlock(&ch->lock);
-	kfree(rx_item->rpmsg_rx_buf);
-	kfree(rx_item);
 }
 
 static int spcom_rpdev_cb(struct rpmsg_device *rpdev,
@@ -3677,7 +3697,7 @@ static int spcom_rpdev_cb(struct rpmsg_device *rpdev,
 	}
 	ch = dev_get_drvdata(&rpdev->dev);
 	if (!ch) {
-		spcom_pr_err("%s: invalid ch\n", ch->name);
+		spcom_pr_err("invalid ch\n");
 		return -EINVAL;
 	}
 	if (len > SPCOM_RX_BUF_SIZE || len <= 0) {
@@ -3691,8 +3711,10 @@ static int spcom_rpdev_cb(struct rpmsg_device *rpdev,
 		return -ENOMEM;
 
 	rx_item->rpmsg_rx_buf = kmemdup(data, len, GFP_ATOMIC);
-	if (!rx_item->rpmsg_rx_buf)
+	if (!rx_item->rpmsg_rx_buf) {
+		kfree(rx_item);
 		return -ENOMEM;
+	}
 
 	rx_item->rx_buf_size = len;
 	rx_item->ch = ch;
@@ -3994,11 +4016,7 @@ static int spcom_remove(struct platform_device *pdev)
 		rx_item = list_last_entry(&spcom_dev->rx_list_head,
 					  struct rx_buff_list, list);
 		list_del(&rx_item->list);
-		if (!rx_item) {
-			spcom_pr_err("empty entry in pending rx list\n");
-			spin_lock_irqsave(&spcom_dev->rx_lock, flags);
-			continue;
-		}
+		kfree(rx_item->rpmsg_rx_buf);
 		kfree(rx_item);
 	}
 	spin_unlock_irqrestore(&spcom_dev->rx_lock, flags);
