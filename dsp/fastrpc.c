@@ -2205,7 +2205,7 @@ bail:
 			ctx->perf->copy, ctx->perf->link, ctx->perf->getargs,
 			ctx->perf->putargs, ctx->perf->invargs,
 			ctx->perf->invoke, ctx->perf->tid);
-			if (fl->profile && ctx->perf && ctx->perf_kernel)
+			if (!kernel && fl->profile && ctx->perf && ctx->perf_kernel)
 				if (0 != (perferr = copy_to_user((void __user *)ctx->perf_kernel, ctx->perf, FASTRPC_KERNEL_PERF_LIST * sizeof(u64)))) {
 					pr_warn("failed to copy perf data err 0x%x\n", perferr);
 				}
@@ -2228,7 +2228,7 @@ static int fastrpc_mem_map_to_dsp(struct fastrpc_user *fl, int fd, int offset,
 				size_t size, uintptr_t *raddr)
 {
 	struct fastrpc_invoke_args args[4] = { [0 ... 3] = { 0 } };
-	struct fastrpc_enhanced_invoke ioctl;
+	struct fastrpc_enhanced_invoke ioctl = { 0 };
 	struct fastrpc_mem_map_req_msg req_msg = { 0 };
 	struct fastrpc_mmap_rsp_msg rsp_msg = { 0 };
 	struct fastrpc_phy_page pages = { 0 };
@@ -2798,7 +2798,7 @@ static int fastrpc_init_create_static_process(struct fastrpc_user *fl,
 {
 	struct fastrpc_init_create_static init;
 	struct fastrpc_invoke_args args[FASTRPC_CREATE_STATIC_PROCESS_NARGS] = {0};
-	struct fastrpc_enhanced_invoke ioctl;
+	struct fastrpc_enhanced_invoke ioctl = { 0 };
 	struct fastrpc_phy_page pages[1];
 	struct fastrpc_buf *buf = NULL;
 	struct fastrpc_smmu *smmucb = NULL;
@@ -3122,7 +3122,7 @@ static int fastrpc_init_create_process(struct fastrpc_user *fl,
 {
 	struct fastrpc_init_create init;
 	struct fastrpc_invoke_args args[FASTRPC_CREATE_PROCESS_NARGS] = {0};
-	struct fastrpc_enhanced_invoke ioctl;
+	struct fastrpc_enhanced_invoke ioctl = { 0 };
 	struct fastrpc_phy_page pages[NUM_PAGES_WITH_PROC_INIT_SHAREDBUF] = {0};
 	struct fastrpc_map *configmap = NULL;
 	struct fastrpc_buf *imem = NULL;
@@ -3353,7 +3353,7 @@ static void fastrpc_context_list_free(struct fastrpc_user *fl)
 static int fastrpc_release_current_dsp_process(struct fastrpc_user *fl)
 {
 	struct fastrpc_invoke_args args[1];
-	struct fastrpc_enhanced_invoke ioctl;
+	struct fastrpc_enhanced_invoke ioctl = { 0 };
 	int tgid = 0;
 
 	tgid = fl->tgid_frpc;
@@ -3506,6 +3506,7 @@ static void fastrpc_user_obj_free(struct fastrpc_user *fl)
 	int i;
 	unsigned long flags, irq_flags;
 	bool locked = false, is_driver_registered = false;
+	bool cnt_updated = false;
 	spinlock_t *glock = &g_frpc.glock;
 	int err = 0;
 	struct fastrpc_notif_rsp *inotif, *n1;
@@ -3529,6 +3530,7 @@ static void fastrpc_user_obj_free(struct fastrpc_user *fl)
 		 * the channel resources, while it is still being used by this thread.
 		 */
 		fastrpc_channel_update_invoke_cnt(cctx, true);
+		cnt_updated = true;
 	}
 	if (fl->device) {
 		fl->device->dev_close = true;
@@ -3644,7 +3646,8 @@ static void fastrpc_user_obj_free(struct fastrpc_user *fl)
 	kfree(fl);
 
 	spin_lock_irqsave(&cctx->lock, flags);
-	fastrpc_channel_update_invoke_cnt(cctx, false);
+	if (cnt_updated)
+		fastrpc_channel_update_invoke_cnt(cctx, false);
 	spin_unlock_irqrestore(&cctx->lock, flags);
 	fastrpc_channel_ctx_put(cctx);
 	spin_unlock_irqrestore(glock, irq_flags);
@@ -3802,7 +3805,7 @@ static int fastrpc_send_cpuinfo_to_dsp(struct fastrpc_user *fl)
 	int err = 0;
 	u64 cpuinfo = 0;
 	struct fastrpc_invoke_args args[1];
-	struct fastrpc_enhanced_invoke ioctl;
+	struct fastrpc_enhanced_invoke ioctl = { 0 };
 
 	if (!fl) {
 		return -EBADF;
@@ -3831,7 +3834,7 @@ static int fastrpc_send_cpuinfo_to_dsp(struct fastrpc_user *fl)
 static int fastrpc_init_attach(struct fastrpc_user *fl, int pd)
 {
 	struct fastrpc_invoke_args args[1];
-	struct fastrpc_enhanced_invoke ioctl;
+	struct fastrpc_enhanced_invoke ioctl = { 0 };
 	struct fastrpc_pool_ctx *sctx = NULL;
 	int err, tgid = fl->tgid_frpc;
 
@@ -4474,7 +4477,7 @@ static int fastrpc_multimode_invoke(struct fastrpc_user *fl, char __user *argp)
 		return -EFAULT;
 	switch (invoke.req) {
 	case FASTRPC_INVOKE:
-		size = sizeof(struct fastrpc_ioctl_multimode_invoke);
+		size = sizeof(struct fastrpc_invoke);
 		fallthrough;
 	case FASTRPC_INVOKE_ENHANCED:
 		/* nscalars is truncated here to max supported value */
@@ -4548,7 +4551,7 @@ static int fastrpc_get_info_from_dsp(struct fastrpc_user *fl, uint32_t *dsp_attr
 				     uint32_t dsp_attr_buf_len)
 {
 	struct fastrpc_invoke_args args[2] = { 0 };
-	struct fastrpc_enhanced_invoke ioctl;
+	struct fastrpc_enhanced_invoke ioctl = { 0 };
 
 	/* Capability filled in userspace */
 	dsp_attr_buf[0] = 0;
@@ -4652,7 +4655,7 @@ static int fastrpc_get_dsp_info(struct fastrpc_user *fl, char __user *argp)
 static int fastrpc_req_munmap_dsp(struct fastrpc_user *fl, uintptr_t raddr, u64 size) {
 
 	struct fastrpc_invoke_args args[1] = { [0] = { 0 } };
-	struct fastrpc_enhanced_invoke ioctl;
+	struct fastrpc_enhanced_invoke ioctl = { 0 };
 	struct fastrpc_munmap_req_msg req_msg;
 	int err = 0;
 
@@ -4812,7 +4815,7 @@ static int fastrpc_req_munmap(struct fastrpc_user *fl, char __user *argp)
 static int fastrpc_req_mmap(struct fastrpc_user *fl, char __user *argp)
 {
 	struct fastrpc_invoke_args args[3] = { [0 ... 2] = { 0 } };
-	struct fastrpc_enhanced_invoke ioctl;
+	struct fastrpc_enhanced_invoke ioctl = { 0 };
 	struct fastrpc_buf *buf = NULL;
 	struct fastrpc_mmap_req_msg req_msg;
 	struct fastrpc_mmap_rsp_msg rsp_msg;
@@ -5029,7 +5032,7 @@ err_invoke:
 static int fastrpc_req_mem_unmap_impl(struct fastrpc_user *fl, struct fastrpc_mem_unmap *req)
 {
 	struct fastrpc_invoke_args args[1] = { [0] = { 0 } };
-	struct fastrpc_enhanced_invoke ioctl;
+	struct fastrpc_enhanced_invoke ioctl = { 0 };
 	struct fastrpc_map *map = NULL, *iter, *m;
 	struct fastrpc_mem_unmap_req_msg req_msg = { 0 };
 	int err = -EINVAL;
@@ -5327,6 +5330,7 @@ long fastrpc_dev_map_dma(struct fastrpc_device *dev,
 	unsigned long irq_flags = 0;
 	struct fastrpc_channel_ctx * cctx = NULL;
 	spinlock_t *glock = &g_frpc.glock;
+	bool map_locked = false;
 
 	p.map = (struct fastrpc_dev_map_dma *)invoke_param;
 
@@ -5368,6 +5372,7 @@ long fastrpc_dev_map_dma(struct fastrpc_device *dev,
 
 	/* Map DMA buffer on SMMU device*/
 	mutex_lock(&fl->remote_map_mutex);
+	map_locked = true;
 	mutex_lock(&fl->map_mutex);
 	err = fastrpc_map_create(fl, -1, 0, p.map->buf,
 				p.map->size, p.map->attrs,
@@ -5403,6 +5408,8 @@ error:
 		fastrpc_map_put(map);
 		mutex_unlock(&fl->map_mutex);
 	}
+	if (map_locked)
+		mutex_unlock(&fl->remote_map_mutex);
 
 	spin_lock_irqsave(&cctx->lock, irq_flags);
 	if (fl) {
@@ -5415,7 +5422,6 @@ error:
 		}
 		fl->is_dma_invoke_pend = false;
 	}
-	mutex_unlock(&fl->remote_map_mutex);
 	if (is_cnt_updated)
 		fastrpc_channel_update_invoke_cnt(cctx, false);
 	spin_unlock_irqrestore(&cctx->lock, irq_flags);
@@ -5444,6 +5450,7 @@ long fastrpc_dev_unmap_dma(struct fastrpc_device *dev,
 	unsigned long irq_flags = 0;
 	struct fastrpc_channel_ctx * cctx = NULL;
 	spinlock_t *glock = &g_frpc.glock;
+	bool map_locked = false;
 
 	p.unmap = (struct fastrpc_dev_unmap_dma *)invoke_param;
 
@@ -5483,6 +5490,7 @@ long fastrpc_dev_unmap_dma(struct fastrpc_device *dev,
 	spin_unlock_irqrestore(&cctx->lock, irq_flags);
 
 	mutex_lock(&fl->remote_map_mutex);
+	map_locked = true;
 	mutex_lock(&fl->map_mutex);
 	err = fastrpc_map_lookup(fl, -1, 0, 0, p.unmap->buf,
 				ADSP_MMAP_DMA_BUFFER, &map, false);
@@ -5512,6 +5520,8 @@ long fastrpc_dev_unmap_dma(struct fastrpc_device *dev,
 	mutex_unlock(&fl->map_mutex);
 
 error:
+	if (map_locked)
+		mutex_unlock(&fl->remote_map_mutex);
 	spin_lock_irqsave(&cctx->lock, irq_flags);
 	if (fl) {
 		if (atomic_read(&fl->state) >= DSP_EXIT_START && fl->is_dma_invoke_pend) {
@@ -5523,7 +5533,6 @@ error:
 		}
 		fl->is_dma_invoke_pend = false;
 	}
-	mutex_unlock(&fl->remote_map_mutex);
 	if (is_cnt_updated)
 		fastrpc_channel_update_invoke_cnt(cctx, false);
 	spin_unlock_irqrestore(&cctx->lock, irq_flags);
@@ -5952,7 +5961,7 @@ static int fastrpc_cb_probe(struct platform_device *pdev)
 
 	/* Set SMMU context bank, min and max allocation range */
 	if (!of_property_read_u32_array(dev->of_node, "alloc-size-range",
-							smmu_alloc_range, sizeof(smmu_alloc_range))) {
+							smmu_alloc_range, ARRAY_SIZE(smmu_alloc_range))) {
 		smmucb->minallocsize = smmu_alloc_range[0];
 		smmucb->maxallocsize = smmu_alloc_range[1];
 	}
@@ -6041,10 +6050,10 @@ static int fastrpc_cb_probe(struct platform_device *pdev)
 		}
 
 		/* Create genpool using SMMU device */
-		gen_pool = devm_gen_pool_create(smmucb->dev, 0, NUMA_NO_NODE, NULL);
-		if (IS_ERR(gen_pool)) {
-			err = PTR_ERR(gen_pool);
-			dev_err(&pdev->dev, "devm_gen_pool_create failed with err %d", err);
+		gen_pool = gen_pool_create(0, NUMA_NO_NODE);
+		if (!gen_pool) {
+			err = -ENOMEM;
+			dev_err(&pdev->dev, "gen_pool_create failed with err %d", err);
 			goto genpool_create_bail;
 		}
 		/* Add allocated memory to genpool */
