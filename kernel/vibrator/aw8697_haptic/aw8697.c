@@ -7292,10 +7292,18 @@ static void rtp_work_proc(struct work_struct *work)
             break;
         }
         else if(opbuf->status == MMAP_BUF_DATA_VALID && (reg_val & 0x01 << 4)) {
-            aw8697_i2c_writes(aw8697, AW8697_REG_RTP_DATA, opbuf->data, opbuf->length);
-            memset(opbuf->data, 0, opbuf->length);
+            u32 buf_len = READ_ONCE(opbuf->length);
+            size_t idx = opbuf - aw8697->start_buf;
+
+            if (buf_len > sizeof(opbuf->data))
+                buf_len = sizeof(opbuf->data);
+            if (buf_len) {
+                aw8697_i2c_writes(aw8697, AW8697_REG_RTP_DATA, opbuf->data, buf_len);
+                memset(opbuf->data, 0, buf_len);
+            }
             opbuf->status = MMAP_BUF_DATA_INVALID;
-            opbuf = opbuf->kernel_next;
+            opbuf->length = 0;
+            opbuf = &aw8697->start_buf[(idx + 1) % RICHTAP_MMAP_BUF_SUM];
             write_start = aw8697_get_sys_msecs();
         }
         else {

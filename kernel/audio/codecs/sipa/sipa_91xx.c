@@ -11,7 +11,7 @@
  * GNU General Public License for more details.
  */
 
-#define DEBUG
+/* #define DEBUG */
 // #define HAVE_BACKTRACE_SUPPORT
 #define LOG_FLAG	"sipa_91xx"
 
@@ -206,13 +206,12 @@ void sia91xx_register_interrupt(sipa_dev_t *si_pa)
 	if (gpio_is_valid(si_pa->irq_pin)) {
 		irq_flags = IRQF_TRIGGER_RISING;
 
-		if (si_pa->channel_num == SIPA_CHANNEL_0) {
-			ret = request_irq(gpio_to_irq(si_pa->irq_pin), sia91xx_irq,
-				irq_flags, "sia91xx_L", si_pa);
-		} else {
-			ret = request_irq(gpio_to_irq(si_pa->irq_pin), sia91xx_irq,
-				irq_flags, "sia91xx_R", si_pa);
-		}
+		ret = devm_request_irq(&si_pa->client->dev, gpio_to_irq(si_pa->irq_pin),
+			sia91xx_irq, irq_flags,
+			si_pa->channel_num == SIPA_CHANNEL_0 ? "sia91xx_L" : "sia91xx_R",
+			si_pa);
+		if (ret)
+			pr_err("[  err][%s] %s: request_irq failed %d\n", LOG_FLAG, __func__, ret);
 	} else {
 		pr_err("[  err][%s] %s: irq pin error !!! \r\n", LOG_FLAG, __func__);
 	}
@@ -595,7 +594,7 @@ int sia91xx_component_probe(struct snd_soc_component *component)
 							ARRAY_SIZE(sia91xx_dapm_widgets_common),
 							GFP_KERNEL);
 	if (!widgets)
-			return 0;
+			return -ENOMEM;
 
 	memcpy(widgets, sia91xx_dapm_widgets_common,
 					sizeof(struct snd_soc_dapm_widget) *

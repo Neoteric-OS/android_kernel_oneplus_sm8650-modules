@@ -48,9 +48,12 @@ static void haptic_clean_buf(sih_haptic_t *sih_haptic, int status)
 	mmap_buf_format_t *opbuf = sih_haptic->stream_para.start_buf;
 	int i;
 
+	if (!opbuf)
+		return;
+
 	for (i = 0; i < IOCTL_MMAP_BUF_SUM; i++) {
-		opbuf->status = status;
-		opbuf = opbuf->kernel_next;
+		opbuf[i].status = status;
+		opbuf[i].kernel_next = &opbuf[(i + 1) % IOCTL_MMAP_BUF_SUM];
 	}
 }
 
@@ -110,14 +113,21 @@ static void stream_work_proc(struct work_struct *work)
 			break;
 		} else if (opbuf->status == MMAP_BUF_DATA_VALID &&
 			((reg_val & SIH_SYSSST_BIT_FIFO_AE) == SIH_SYSSST_BIT_FIFO_AE)) {
-			haptic_regmap_write(sih_haptic->regmapp.regmapping,
-				SIH688X_REG_RTPDATA, opbuf->length, opbuf->data);
+			u32 buf_len = READ_ONCE(opbuf->length);
+			size_t idx = opbuf - sih_haptic->stream_para.start_buf;
 
-			hp_info("%s:writes length:%d\n", __func__, opbuf->length);
-			memset(opbuf->data, 0, opbuf->length);
+			if (buf_len > sizeof(opbuf->data))
+				buf_len = sizeof(opbuf->data);
+			if (buf_len) {
+				haptic_regmap_write(sih_haptic->regmapp.regmapping,
+					SIH688X_REG_RTPDATA, buf_len, opbuf->data);
+
+				hp_info("%s:writes length:%u\n", __func__, buf_len);
+				memset(opbuf->data, 0, buf_len);
+			}
 			opbuf->status = MMAP_BUF_DATA_INVALID;
 			opbuf->length = 0;
-			opbuf = opbuf->kernel_next;
+			opbuf = &sih_haptic->stream_para.start_buf[(idx + 1) % IOCTL_MMAP_BUF_SUM];
 			write_start = sih_get_sys_msecs();
 		} else {
 			usleep_range(100, 200);

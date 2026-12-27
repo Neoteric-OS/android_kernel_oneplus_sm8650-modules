@@ -12,7 +12,7 @@
  */
 
 
-#define DEBUG
+/* #define DEBUG */
 #define LOG_FLAG	"sipa_driver"
 
 
@@ -237,7 +237,7 @@ static char sia9255Addr[] = {
 			0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x6E, 0x6F, 0x70, 0x71,
 			0x72};
 
-static int sipa_91xx_reg_dump(struct sipa_dev_s *si_pa, char *buff)
+static int sipa_91xx_reg_dump(struct sipa_dev_s *si_pa, char *buff, size_t buf_size)
 {
 	int i, arrSize;
 	int off = 0;
@@ -261,12 +261,14 @@ static int sipa_91xx_reg_dump(struct sipa_dev_s *si_pa, char *buff)
 		arrSize = sizeof(sia9196Addr) / sizeof(char);
 	}
 
-	off += snprintf(buff + off, 40, "channel_num = %d \r\n", si_pa->channel_num);
+	off += scnprintf(buff + off, buf_size - off, "channel_num = %d \r\n", si_pa->channel_num);
 
 	for (i = 0; i < arrSize; i++) {
 		ret = sipa_read_reg(si_pa->regmap, regAddr[i], &reg);
 		if (ret == 0) {
-			off += snprintf(buff + off, 40, "reg addr = %02x, value = 0x%x \r\n", regAddr[i], reg);
+			if (off >= buf_size)
+				break;
+			off += scnprintf(buff + off, buf_size - off, "reg addr = %02x, value = 0x%x \r\n", regAddr[i], reg);
 			reg = 0;
 		} else {
 			pr_info("read fail : reg addr = %02x, ret = %d\n", regAddr[i], ret);
@@ -1464,10 +1466,8 @@ static int sia91xx_set_check_feedback(struct snd_kcontrol *kcontrol,
 #endif
 	int need_chk = ucontrol->value.integer.value[0];
 
-	if (need_chk) {
-		si_pa->need_chk_err = need_chk;
-	}
-	pr_info("%s: chk_err = %d, channel_num = %d\n",
+	si_pa->need_chk_err = !!need_chk;
+	pr_debug("%s: chk_err = %d, channel_num = %d\n",
 		__func__, si_pa->need_chk_err, si_pa->channel_num);
 
 	return 0;
@@ -1615,7 +1615,7 @@ static ssize_t sipa_cmd_show(
 	}
 
 	if (IS_DIGITAL_PA_TYPE(si_pa->chip_type)) {
-		sipa_91xx_reg_dump(si_pa, tb);
+		sipa_91xx_reg_dump(si_pa, tb, BUF_SIZE);
 		strncpy(buf, tb, BUF_SIZE);
 		kfree(tb);
 		return strlen(buf);
@@ -2100,6 +2100,8 @@ static int sipa_reg_get(struct snd_kcontrol *kcontrol,
 		pr_err("[  err][%s] pa or i2c not init\n", __func__);
 		return -EFAULT;
 	}
+	if (size < REG_TOTAL_LEN)
+		return -EINVAL;
 
 	if (copy_from_user(regval, data, REG_TOTAL_LEN)) {
 		pr_err("[  err][%s] ,Fail copy to user Ptr:%p\n", __func__, data);
@@ -2143,6 +2145,8 @@ static int sipa_reg_set(struct snd_kcontrol *kcontrol,
 		pr_err("[  err][%s] pa or i2c not init\n", __func__);
 		return -EFAULT;
 	}
+	if (size < REG_TOTAL_LEN)
+		return -EINVAL;
 
 	if (copy_from_user(regval, data, REG_TOTAL_LEN)) {
 		pr_err("[  err][%s] ,Fail copy to user Ptr:%p\n", __func__, data);
@@ -2665,15 +2669,18 @@ static void put_sipa_dev(sipa_dev_t *si_pa)
 	if ((NULL != si_pa->pdev) || (NULL != si_pa->client))
 		return ;
 
+	mutex_lock(&sipa_mutex);
 	for (i = 0; i < ARRAY_SIZE(g_sipa_dev); i++) {
 		if (si_pa == g_sipa_dev[i]) {
-			kfree(si_pa);
 			g_sipa_dev[i] = NULL;
 			break;
 		}
 	}
+	mutex_unlock(&sipa_mutex);
 
-	if (i >= ARRAY_SIZE(g_sipa_dev)) {
+	if (i < ARRAY_SIZE(g_sipa_dev)) {
+		kfree(si_pa);
+	} else {
 		pr_err("[  err][%s] %s: dev[%s] cannot find in device array\n",
 			LOG_FLAG, __func__, si_pa->name);
 	}
@@ -2962,6 +2969,7 @@ int sipa_i2c_probe(
 	}
 
 	si_pa = find_sipa_dev(sipa_of_node);
+	of_node_put(sipa_of_node);
 	if (NULL == si_pa) {
 		pr_err("[  err][%s] %s: can't find si_pa\n", LOG_FLAG, __func__);
 #ifdef CONFIG_SND_SOC_OPLUS_PA_MANAGER
@@ -3255,12 +3263,12 @@ static int sipa_property_init(struct device_node *sipa_of_node, sipa_dev_t *si_p
 	int channel_num = 0;
 	int ch_num_max = 4;
 	int en_dyn_id = 0;
-	int rst_pin = 0;
-	int id_pin = 0;
+	int rst_pin = -EINVAL;
+	int id_pin = -EINVAL;
 
-	int irq_pin = 0;
+	int irq_pin = -EINVAL;
 	int en_irq_pin = 0;
-	int owi_pin = 0;
+	int owi_pin = -EINVAL;
 #ifdef OPLUS_ARCH_EXTENDS
 	int shared_rst_pin = 0;
 #endif /* OPLUS_ARCH_EXTENDS */
@@ -3424,7 +3432,7 @@ static int sipa_pinctrl_select(struct platform_device *pdev, sipa_dev_t *si_pa)
 	if (0 == si_pa->disable_pin) {
 		/* get reset gpio pin's pinctrl info */
 		si_pa_pinctrl = devm_pinctrl_get(&pdev->dev);
-		if (NULL == si_pa_pinctrl) {
+		if (IS_ERR_OR_NULL(si_pa_pinctrl)) {
 			pr_err("[  err][%s] %s: NULL == pinctrl !!! \r\n",
 				LOG_FLAG, __func__);
 			return -ENODEV;
@@ -3463,7 +3471,7 @@ static int sipa_pinctrl_select(struct platform_device *pdev, sipa_dev_t *si_pa)
 		if (IS_DIGITAL_PA_TYPE(si_pa->chip_type)) {
 			if (si_pa->irq_pin > 0) {
 				pinctrl_state = pinctrl_lookup_state(si_pa_pinctrl, "si_pa_irq");
-				if (NULL == pinctrl_state) {
+				if (IS_ERR_OR_NULL(pinctrl_state)) {
 					pr_err("[  err][%s] %s: NULL == pinctrl_state !!! \r\n", LOG_FLAG, __func__);
 					ret = -ENODEV;
 					goto err;
@@ -3480,7 +3488,7 @@ static int sipa_pinctrl_select(struct platform_device *pdev, sipa_dev_t *si_pa)
 
 		if (1 == si_pa->en_dyn_id) {
 			pinctrl_state = pinctrl_lookup_state(si_pa_pinctrl, "si_pa_id");
-			if (NULL == pinctrl_state) {
+			if (IS_ERR_OR_NULL(pinctrl_state)) {
 				pr_err("[  err][%s] %s: NULL == pinctrl_state !!! \r\n",
 					LOG_FLAG, __func__);
 				ret = -ENODEV;
@@ -3512,6 +3520,7 @@ static int sipa_pinctrl_select(struct platform_device *pdev, sipa_dev_t *si_pa)
 				if (0 != ret) {
 					pr_err("[  err][%s] %s: error pinctrl_select_state return %d \r\n",
 						LOG_FLAG, __func__, ret);
+					mutex_unlock(&sipa_mutex);
 					ret = -ENODEV;
 					goto err;
 				}

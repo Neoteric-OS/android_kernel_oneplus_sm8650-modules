@@ -658,13 +658,13 @@ static int oplus_haptic_feedback_probe(struct platform_device *pdev)
 #else
 	cls = class_create(THIS_MODULE, "haptic_fb_class");
 #endif
-	if (cls == NULL) {
-		ret = -1;
+	if (IS_ERR(cls)) {
+		ret = PTR_ERR(cls);
 		goto class_creat_err;
 	}
 	mydev = device_create(cls, 0, MKDEV(major, 0), NULL, "haptic_fb_device");
-	if (mydev == NULL) {
-		ret = -1;
+	if (IS_ERR(mydev)) {
+		ret = PTR_ERR(mydev);
 		goto device_creat_err;
 	}
 	ret = sysfs_create_group(&(mydev->kobj), &haptic_fb_attributes_group);

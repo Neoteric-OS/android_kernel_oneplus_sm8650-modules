@@ -2395,9 +2395,12 @@ static void haptic_clean_buf(struct aw_haptic *aw_haptic, int status)
 	struct mmap_buf_format *opbuf = aw_haptic->start_buf;
 	int i = 0;
 
+	if (!opbuf)
+		return;
+
 	for (i = 0; i < RICHTAP_MMAP_BUF_SUM; i++) {
-		opbuf->status = status;
-		opbuf = opbuf->kernel_next;
+		opbuf[i].status = status;
+		opbuf[i].kernel_next = &opbuf[(i + 1) % RICHTAP_MMAP_BUF_SUM];
 	}
 }
 
@@ -2470,6 +2473,9 @@ static void rtp_work_proc(struct work_struct *work)
 	write_start = aw_get_sys_msecs();
 	reg_val = 0x10;
 	while (true) {
+		u32 buf_len;
+		size_t idx = opbuf - aw_haptic->start_buf;
+
 		if (aw_get_sys_msecs() > (write_start + 800)) {
 			aw_dev_info("Failed ! %s endless loop\n", __func__);
 			break;
@@ -2479,12 +2485,17 @@ static void rtp_work_proc(struct work_struct *work)
 					reg_val, aw_haptic->done_flag, opbuf->status, done_state);
 			break;
 		} else if (opbuf->status == MMAP_BUF_DATA_VALID && (reg_val & 0x01 << 4)) {
-			aw_haptic->func->set_rtp_data(aw_haptic, opbuf->data,
-						      opbuf->length);
-			memset(opbuf->data, 0, opbuf->length);
+			buf_len = READ_ONCE(opbuf->length);
+			if (buf_len > sizeof(opbuf->data))
+				buf_len = sizeof(opbuf->data);
+			if (buf_len) {
+				aw_haptic->func->set_rtp_data(aw_haptic, opbuf->data,
+							      buf_len);
+				memset(opbuf->data, 0, buf_len);
+			}
 			opbuf->status = MMAP_BUF_DATA_INVALID;
 			opbuf->length = 0;
-			opbuf = opbuf->kernel_next;
+			opbuf = &aw_haptic->start_buf[(idx + 1) % RICHTAP_MMAP_BUF_SUM];
 			write_start = aw_get_sys_msecs();
 		} else {
 			msleep(5);
@@ -2992,7 +3003,11 @@ err_alloc_aw_haptic:
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
 static void awinic_i2c_remove(struct i2c_client *i2c)
 {
-	struct aw_haptic *aw_haptic = i2c_get_clientdata(i2c);
+	struct haptic_common_data *oh = i2c_get_clientdata(i2c);
+	struct aw_haptic *aw_haptic = oh ? oh->chip_data : NULL;
+
+	if (!aw_haptic)
+		return;
 
 	aw_dev_info("%s: enter.\n", __func__);
 
@@ -3023,7 +3038,11 @@ static void awinic_i2c_remove(struct i2c_client *i2c)
 #else
 static int awinic_i2c_remove(struct i2c_client *i2c)
 {
-	struct aw_haptic *aw_haptic = i2c_get_clientdata(i2c);
+	struct haptic_common_data *oh = i2c_get_clientdata(i2c);
+	struct aw_haptic *aw_haptic = oh ? oh->chip_data : NULL;
+
+	if (!aw_haptic)
+		return 0;
 
 	aw_dev_info("%s: enter.\n", __func__);
 

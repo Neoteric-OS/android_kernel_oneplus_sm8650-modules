@@ -8564,12 +8564,19 @@ static void rtp_work_proc(struct work_struct *work)
 					reg_val, aw_haptic->done_flag, opbuf->status, done_state);
 			break;
 		} else if (opbuf->status == MMAP_BUF_DATA_VALID && (reg_val & 0x01 << 4)) {
-			aw_haptic->func->set_rtp_data(aw_haptic, opbuf->data,
-						      opbuf->length);
-			memset(opbuf->data, 0, opbuf->length);
+			u32 buf_len = READ_ONCE(opbuf->length);
+			size_t idx = opbuf - aw_haptic->start_buf;
+
+			if (buf_len > sizeof(opbuf->data))
+				buf_len = sizeof(opbuf->data);
+			if (buf_len) {
+				aw_haptic->func->set_rtp_data(aw_haptic, opbuf->data,
+							      buf_len);
+				memset(opbuf->data, 0, buf_len);
+			}
 			opbuf->status = MMAP_BUF_DATA_INVALID;
 			opbuf->length = 0;
-			opbuf = opbuf->kernel_next;
+			opbuf = &aw_haptic->start_buf[(idx + 1) % RICHTAP_MMAP_BUF_SUM];
 			write_start = aw_get_sys_msecs();
 		} else {
 			msleep(5);

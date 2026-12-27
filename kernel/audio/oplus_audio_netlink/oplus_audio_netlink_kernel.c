@@ -40,9 +40,9 @@ static void mm_knl_nt_add_module(u32 pid, char *module)
 		return;
 	}
 
+	spin_lock(&knl_lock);
 	for (i = 0; i < MM_KNL_NT_MODULE_SIZE_MAX; i++) {
 		if ((!knl_modules[i].pid) || (!strcmp(knl_modules[i].modl, module))) {
-			spin_lock(&knl_lock);
 			knl_modules[i].pid = pid;
 			memcpy(knl_modules[i].modl, module, len);
 			knl_modules[i].modl[len] = 0x0;
@@ -50,6 +50,7 @@ static void mm_knl_nt_add_module(u32 pid, char *module)
 			return;
 		}
 	}
+	spin_unlock(&knl_lock);
 
 	return;
 }
@@ -58,18 +59,22 @@ static void mm_knl_nt_add_module(u32 pid, char *module)
 static int mm_knl_nt_get_pid(char *module)
 {
 	int i = 0;
+	int pid = MM_KNL_NT_BAD_VALUE;
 
 	if (!module) {
 		return MM_KNL_NT_BAD_VALUE;
 	}
 
+	spin_lock(&knl_lock);
 	for (i = 0; i < MM_KNL_NT_MODULE_SIZE_MAX; i++) {
 		if (!strcmp(knl_modules[i].modl, module)) {
-			return knl_modules[i].pid;
+			pid = knl_modules[i].pid;
+			break;
 		}
 	}
+	spin_unlock(&knl_lock);
 
-	return MM_KNL_NT_BAD_VALUE;
+	return pid;
 }
 
 static int mm_knl_nt_send_module(struct sk_buff *skb,
@@ -130,7 +135,7 @@ static ssize_t audio_msg_state_write(struct file *file,
 	r_buf = (char *)kzalloc(MAX_PAYLOAD_DATASIZE, GFP_KERNEL);
 	if (!r_buf) {
 		pr_err("%s: knl_nt: kzalloc failed\n", __func__);
-		return count;
+		return -ENOMEM;
 	}
 
 	if (count > *off) {
@@ -273,7 +278,7 @@ int mm_knl_nt_kevent_send_to_user(char *module, char *data, int len)
 	}
 
 	/* protect payload too long problem*/
-	if (len >= MAX_PAYLOAD_DATASIZE) {
+	if (len <= 0 || len >= MAX_PAYLOAD_DATASIZE) {
 		pr_err("knl_nt: payload_length out of range error\n");
 		return MM_KNL_NT_BAD_VALUE;
 	}
@@ -329,9 +334,10 @@ int __init mm_knl_nt_module_init(void) {
 	memset(knl_modules, 0x0, sizeof(knl_modules));
 
 	/* create /proc/audio_msg_kel file node */
-	d_entry = proc_create_data("audio_msg_kel", 0666, NULL, &audio_msg_state_fops, NULL);
+	d_entry = proc_create_data("audio_msg_kel", 0664, NULL, &audio_msg_state_fops, NULL);
 	if (!d_entry) {
 		pr_err("%s: knl_nt failed to create file node\n", __func__);
+		genl_unregister_family(&knl_nt_genl_family);
 		ret = -ENODEV;
 		return ret;
 	}
