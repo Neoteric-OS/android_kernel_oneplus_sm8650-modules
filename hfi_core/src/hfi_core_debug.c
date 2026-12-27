@@ -1678,6 +1678,9 @@ static ssize_t hfi_core_dbg_lb_cmd_buf_wr(struct file *file,
 		return -EINVAL;
 	}
 
+	if (!count || count >= PAGE_SIZE)
+		return -EINVAL;
+
 	input = kzalloc(count + 1, GFP_KERNEL);
 	if (!input)
 		return -ENOMEM;
@@ -1693,16 +1696,21 @@ static ssize_t hfi_core_dbg_lb_cmd_buf_wr(struct file *file,
 
 	/* Parse payload size */
 	token = strsep(&input_copy, delim);
+	if (!token) {
+		ret = -EINVAL;
+		goto end;
+	}
 	ret = kstrtouint(token, UINT_BASE, &payload_size);
-	if (ret) {
+	if (ret || payload_size > (PAGE_SIZE / sizeof(u32))) {
 		HFI_CORE_ERR("payload size parsing failed\n");
+		ret = ret ? ret : -EINVAL;
 		goto end;
 	}
 
 	token = strsep(&input_copy, delim);
 
 	/* dynamically create buffer for payload size */
-	buffer = kzalloc((payload_size + 2) * sizeof(u32), GFP_KERNEL);
+	buffer = kzalloc((size_t)(payload_size + 2) * sizeof(u32), GFP_KERNEL);
 	if (!buffer) {
 		ret = -ENOMEM;
 		HFI_CORE_ERR("buffer creation failed\n");
@@ -1711,6 +1719,11 @@ static ssize_t hfi_core_dbg_lb_cmd_buf_wr(struct file *file,
 
 	/* Parse payload buffer */
 	while (token) {
+		if (buf_size >= payload_size + 2) {
+			HFI_CORE_ERR("input buffer exceeds payload size\n");
+			ret = -EINVAL;
+			goto end1;
+		}
 		ret = kstrtouint(token, 16, &strtoint);
 		if (ret) {
 			HFI_CORE_ERR("input buffer conversion failed\n");

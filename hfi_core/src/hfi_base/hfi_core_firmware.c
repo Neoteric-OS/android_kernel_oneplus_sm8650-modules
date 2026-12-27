@@ -492,6 +492,7 @@ int hfi_core_firmware_init(struct hfi_core_drv_data *drv_data)
 		}
 
 		ret = of_address_to_resource(mem_node, 0, &res);
+		of_node_put(mem_node);
 		if (ret) {
 			HFI_CORE_ERR("failed to read \"memory-region\", error %d\n", ret);
 			return ret;
