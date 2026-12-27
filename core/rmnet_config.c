@@ -201,6 +201,9 @@ static int rmnet_newlink(struct net *src_net, struct net_device *dev,
 	int err = 0;
 	u16 mux_id;
 
+	if (!tb[IFLA_LINK])
+		return -EINVAL;
+
 	real_dev = __dev_get_by_index(src_net, nla_get_u32(tb[IFLA_LINK]));
 	if (!real_dev || !dev)
 		return -ENODEV;
@@ -429,6 +432,9 @@ static int rmnet_changelink(struct net_device *dev, struct nlattr *tb[],
 	u16 mux_id;
 	u32 data_format;
 	int rc = 0;
+
+	if (!tb[IFLA_LINK])
+		return -EINVAL;
 
 	real_dev = __dev_get_by_index(dev_net(dev),
 				      nla_get_u32(tb[IFLA_LINK]));

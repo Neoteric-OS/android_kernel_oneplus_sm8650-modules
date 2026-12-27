@@ -161,8 +161,10 @@ static int rmnet_ll_ipa_tx(struct sk_buff *skb)
 	struct rmnet_ll_stats *stats = rmnet_ll_get_stats();
 	int rc;
 
-	if (!rmnet_ll_ipa_ep)
+	if (!rmnet_ll_ipa_ep) {
+		kfree_skb(skb);
 		return -ENODEV;
+	}
 
 	if (!skb_queue_empty(&tx_pending_list))
 		goto queue_skb;
@@ -209,9 +211,11 @@ static int rmnet_ll_ipa_init(void)
 
 static int rmnet_ll_ipa_exit(void)
 {
+	tasklet_kill(&tx_pending_task);
+	skb_queue_purge(&tx_pending_list);
 	if (rmnet_ll_ipa_ep) {
 		ipa_unregister_rmnet_ll_cb();
-		/* Teardown? */
+		kfree(rmnet_ll_ipa_ep);
 		rmnet_ll_ipa_ep = NULL;
 	}
 

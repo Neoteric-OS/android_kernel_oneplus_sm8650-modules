@@ -640,12 +640,14 @@ static void rmnet_map_move_headers(struct sk_buff *skb)
 		struct ipv6hdr *ip6h = (struct ipv6hdr *)iph;
 		__be16 frag_off;
 		u8 nexthdr = ip6h->nexthdr;
+		int hdr_len;
 
-		ip_len = ipv6_skip_exthdr(skb, sizeof(*ip6h), &nexthdr,
-					  &frag_off);
-		if (ip_len < 0)
+		hdr_len = ipv6_skip_exthdr(skb, sizeof(*ip6h), &nexthdr,
+					   &frag_off);
+		if (hdr_len < 0)
 			return;
 
+		ip_len = (u16)hdr_len;
 		proto = nexthdr;
 	} else {
 		return;
@@ -971,10 +973,11 @@ static void rmnet_map_segment_coal_skb(struct sk_buff *coal_skb,
 		struct ipv6hdr *ip6h = (struct ipv6hdr *)iph;
 		__be16 frag_off;
 		u8 protocol = ip6h->nexthdr;
+		int hdr_len;
 
 		coal_meta.ip_proto = 6;
-		coal_meta.ip_len = ipv6_skip_exthdr(coal_skb, sizeof(*ip6h),
-						    &protocol, &frag_off);
+		hdr_len = ipv6_skip_exthdr(coal_skb, sizeof(*ip6h),
+					   &protocol, &frag_off);
 		coal_meta.trans_proto = protocol;
 		coal_meta.ip_header = ip6h;
 
@@ -982,10 +985,12 @@ static void rmnet_map_segment_coal_skb(struct sk_buff *coal_skb,
 		 * (which should technically not be possible, if the HW
 		 * works as intended...), bail.
 		 */
-		if (coal_meta.ip_len < 0 || frag_off) {
+		if (hdr_len < 0 || frag_off) {
 			priv->stats.coal.coal_ip_invalid++;
 			return;
-		} else if (coal_meta.ip_len > sizeof(*ip6h)) {
+		}
+		coal_meta.ip_len = (u16)hdr_len;
+		if (coal_meta.ip_len > sizeof(*ip6h)) {
 			/* Don't allow coalescing of any packets with IPv6
 			 * extension headers.
 			 */
@@ -1385,11 +1390,11 @@ static struct page *rmnet_get_agg_pages(struct rmnet_aggregation_state *state)
 			page_ref_inc(agg_page->page);
 
 			state->stats->ul_agg_reuse++;
-			state->agg_head = list_next_entry(agg_page, list);
+			state->agg_head = list_next_entry_circular(agg_page, &state->agg_list, list);
 			break;
 		}
 
-		state->agg_head = list_next_entry(agg_page, list);
+		state->agg_head = list_next_entry_circular(agg_page, &state->agg_list, list);
 		i++;
 	} while (i <= 5);
 
