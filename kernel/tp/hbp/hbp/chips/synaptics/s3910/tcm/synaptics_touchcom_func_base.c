@@ -550,6 +550,26 @@ err_init_message_wrap:
 	return retval;
 }
 
+void syna_tcm_remove_device(struct tcm_dev *tcm_dev)
+{
+	if (!tcm_dev)
+		return;
+
+	syna_tcm_buf_release(&tcm_dev->msg_data.in);
+	syna_tcm_buf_release(&tcm_dev->msg_data.out);
+	syna_tcm_buf_release(&tcm_dev->msg_data.temp);
+	syna_pal_mutex_free(&tcm_dev->msg_data.rw_mutex);
+	syna_pal_mutex_free(&tcm_dev->msg_data.cmd_mutex);
+
+	syna_tcm_buf_release(&tcm_dev->touch_config);
+	syna_tcm_buf_release(&tcm_dev->external_buf);
+	syna_tcm_buf_release(&tcm_dev->report_buf);
+	syna_tcm_buf_release(&tcm_dev->resp_buf);
+	syna_pal_mutex_free(&tcm_dev->io_mutex);
+
+	syna_pal_mem_free((void *)tcm_dev);
+}
+
 /**
  * syna_tcm_detect_protocol()
  *

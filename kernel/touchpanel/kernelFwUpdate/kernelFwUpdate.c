@@ -94,10 +94,11 @@ static int __init kernel_fw_update_init(void)
 
     fw_update_dev = device_create(&kernel_fw_update_class, NULL,
             MKDEV(0, 0), NULL, "kernel_fw_update");
-    if (fw_update_dev) {
+    if (!IS_ERR(fw_update_dev)) {
         ret = sysfs_create_group(&fw_update_dev->kobj, &fw_update_attr_group);
         if(ret < 0) {
             FW_UPDATE_INFO("kernel_fw_update:sysfs_create_group fail\n");
+            device_destroy(&kernel_fw_update_class, MKDEV(0, 0));
 			goto out_class;
         }
     } else {

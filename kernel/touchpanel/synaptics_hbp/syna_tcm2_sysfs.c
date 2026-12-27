@@ -1352,7 +1352,7 @@ static int syna_cdev_ioctl_check_frame(struct syna_tcm *tcm,
 
 	if (tcm->use_short_frame_waiting != 0) {
 		timeout = MINIMUM_WAITING_TIME;
-		LOGE("Updated the frame waiting to %dms\n", timeout);
+		LOGD("Updated the frame waiting to %dms\n", timeout);
 	}
 
 	if (list_empty(&tcm->frame_fifo_queue)) {
@@ -1486,7 +1486,7 @@ static int syna_cdev_ioctl_get_frame(struct syna_tcm *tcm,
 
 	if (tcm->use_short_frame_waiting != 0) {
 		timeout = MINIMUM_WAITING_TIME;
-		LOGE("Updated the frame waiting to %dms\n", timeout);
+		LOGD("Updated the frame waiting to %dms\n", timeout);
 	}
 
 	if (list_empty(&tcm->frame_fifo_queue)) {
@@ -1730,7 +1730,7 @@ static int syna_sysfs_set_fingerprint_post(struct syna_tcm *tcm)
 
 	if((tcm->sub_pwr_state == SUB_PWR_RESUME_DONE) && (tcm->pwr_state == PWR_ON)) {
 		//screen on, nothing to do
-		LOGE("Enable all Report and Response to report_to_queue\n");
+		LOGD("Enable all Report and Response to report_to_queue\n");
 		/*syna_pal_mem_set(tcm->report_to_queue, EFP_ENABLE, REPORT_TYPES);*/
 		tcm->hbp_enabled = true;
 		goto exit;
@@ -1878,7 +1878,7 @@ retry:
 	}
 
 	payload_length = syna_pal_le2_to_uint(&data[1]);
-	LOGE("Command = 0x%02x, payload length = %d data:%*ph\n",
+	LOGD("Command = 0x%02x, payload length = %d data:%*ph\n",
 		data[0], payload_length, payload_length, &data[3]);
 
 	if (g_sysfs_io_polling_interval == RESP_IN_ATTN)
@@ -1896,7 +1896,7 @@ retry:
 			tcm->touch_and_hold = (unsigned short)syna_pal_le2_to_uint(&data[4]);
 			syna_dev_update_lpwg_status(tcm);
 			syna_sysfs_set_fingerprint_prepare(tcm);
-			LOGE("HBP set touch_and_hold(0x%04x)\n", tcm->touch_and_hold);
+			LOGD("HBP set touch_and_hold(0x%04x)\n", tcm->touch_and_hold);
 			if (tcm->touch_and_hold) {
 				tcm->is_fp_down = false;
 			}
@@ -1954,7 +1954,7 @@ retry:
 	data[1] = (unsigned char)(resp_data_buf.data_length & 0xff);
 	data[2] = (unsigned char)((resp_data_buf.data_length >> 8) & 0xff);
 
-	LOGE("resp data: 0x%02x 0x%02x 0x%02x\n",
+	LOGD("resp data: 0x%02x 0x%02x 0x%02x\n",
 		data[0], data[1], data[2]);
 
 	/* response data */
@@ -2626,7 +2626,7 @@ static int syna_cdev_ioctl_set_driver_status(struct syna_tcm *tcm,
 		return -EINVAL;
 	}
 
-	LOGE("Daemon data size: %u\n", data_size);
+	LOGD("Daemon data size: %u\n", data_size);
 
 	data = kmalloc(sizeof(hbp_driver_info_t), GFP_KERNEL);
 	if (!(data)) {
@@ -2650,7 +2650,7 @@ static int syna_cdev_ioctl_set_driver_status(struct syna_tcm *tcm,
 	tcm->use_short_frame_waiting = drv_info->short_frame_waiting;
 	kfree(data);
 
-	LOGE("use_short_frame_waiting: %d\n", tcm->use_short_frame_waiting);
+	LOGD("use_short_frame_waiting: %d\n", tcm->use_short_frame_waiting);
 exit:
 	return retval;
 }
@@ -2866,11 +2866,11 @@ static int syna_cdev_ioctls(struct inode *inp, struct file *filp,
 	};
 	LOGD("syna_cdev_ioctls Enter, IOC_ID:0x%02X\n", (unsigned int)_IOC_NR(cmd));
 	if ((_IOC_NR(cmd) == CUS_SET_DRIVER_STATUS_ID)/* && tcm->waiting_frame == 1*/) {
-		LOGE("IOC_ID:0x%02X CUS received\n", (unsigned int)_IOC_NR(cmd));
+		LOGD("IOC_ID:0x%02X CUS received\n", (unsigned int)_IOC_NR(cmd));
 		/* instert one report to wakeup wait_frame */
 		tcm->use_short_frame_waiting = 1;
 		syna_cdev_update_doze_state_report_queue(tcm);
-		LOGE("Pre set short_frame_waiting = 1 \n");
+		LOGD("Pre set short_frame_waiting = 1 \n");
 	}
 
 	syna_pal_mutex_lock(&tcm->extif_mutex);

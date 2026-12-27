@@ -214,14 +214,14 @@ static int hbp_device_dt_parse(struct hbp_core *hbp, struct hbp_device *hbp_dev)
 		hbp_err("clock-names not defined, use default\n");
 	} else {
 		hbp_err("got clk name : %s.\n", clock_name);
-		strncpy(hbp_dev->clk_name, clock_name, 16);
+		strscpy(hbp_dev->clk_name, clock_name, sizeof(hbp_dev->clk_name));
 	}
 	/*for interrupts*/
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0))
 	hbp_dev->hw.irq_gpio = of_get_named_gpio(np, "irq-gpio", 0);
-	if (!hbp_dev->hw.irq_gpio) {
+	if (hbp_dev->hw.irq_gpio < 0) {
 		hbp_err("Failed to get irq gpio\n");
-		return -ENODEV;
+		return hbp_dev->hw.irq_gpio;
 	}
 	ret = of_property_read_u32_array(np, "irq-gpio", buf, 3);
 	if (ret) {
@@ -798,14 +798,22 @@ static irqreturn_t hbp_irq_threaded_fn(int irq, void *dev_id)
 		goto exit;
 	}
 report_frame:
-	ret = hbp_dev->dev_ops->get_frame(hbp_dev->priv,
-					  queue->data,
-					  queue->data_size);
-	if (ret >= 0) {
-		hbp_dev->frame_queue.frame_count++;
-		frame_put(queue->data, queue->data_size, reason, queue, hbp_dev->top_irq_frame_tv);
-		frame_wake_up_waitq(queue);
-		goto exit;
+	mutex_lock(&queue->lock);
+	if (!queue->data || queue->data_size == 0) {
+		mutex_unlock(&queue->lock);
+		ret = -EINVAL;
+	} else {
+		ret = hbp_dev->dev_ops->get_frame(hbp_dev->priv,
+						  queue->data,
+						  queue->data_size);
+		if (ret >= 0) {
+			queue->frame_count++;
+			frame_put(queue->data, queue->data_size, reason, queue, hbp_dev->top_irq_frame_tv);
+			frame_wake_up_waitq(queue);
+			mutex_unlock(&queue->lock);
+			goto exit;
+		}
+		mutex_unlock(&queue->lock);
 	}
 
 	if (hbp_dev->drv_ack == DRV_NOREADY) {
@@ -881,13 +889,13 @@ static int hbp_register_irq_func(struct hbp_device *hbp_dev)
 
 static int hbp_alloc_spi_buffer(struct hbp_device *hbp_dev)
 {
-	hbp_dev->_wr = kzalloc(PAGE_SIZE, GFP_DMA);
+	hbp_dev->_wr = kzalloc(PAGE_SIZE, GFP_KERNEL);
 	if (!hbp_dev->_wr) {
 		hbp_err("failed to alloc spi write buffer\n");
 		return -ENOMEM;
 	}
 
-	hbp_dev->_rd = kzalloc(PAGE_SIZE, GFP_DMA);
+	hbp_dev->_rd = kzalloc(PAGE_SIZE, GFP_KERNEL);
 	if (!hbp_dev->_rd) {
 		hbp_err("failed to alloc spi read buffer\n");
 		kfree(hbp_dev->_wr);
@@ -902,25 +910,33 @@ static int hbp_dev_spi_sync(struct hbp_device *hbp_dev, int cmd, union usr_data 
 	int ret = 0;
 	trace_hbp(hbp_dev->id, "spi-sync", TRACE_START);
 
+	if (!hbp_dev->dev_ops->spi_sync)
+		return -EOPNOTSUPP;
 	if (usr->rw.len > PAGE_SIZE) {
 		hbp_warn("max write or read max length \n");
 		goto copy_err;
 	}
 
+	mutex_lock(&hbp_dev->mlock);
 	if (usr->rw.tx) {
 		if (copy_from_user(hbp_dev->_wr, usr->rw.tx, usr->rw.len)) {
 			hbp_info("failed to copy tx from user, abort\n");
+			mutex_unlock(&hbp_dev->mlock);
 			goto copy_err;
 		}
 	}
 
-	hbp_dev->dev_ops->spi_sync(hbp_dev->priv, hbp_dev->_wr, hbp_dev->_rd, usr->rw.len);
-	if (usr->rw.rx) {
+	ret = hbp_dev->dev_ops->spi_sync(hbp_dev->priv, hbp_dev->_wr, hbp_dev->_rd, usr->rw.len);
+	if (!ret && usr->rw.rx) {
 		if (copy_to_user(usr->rw.rx, hbp_dev->_rd, usr->rw.len)) {
 			hbp_info("faile to copy rx to user\n");
+			mutex_unlock(&hbp_dev->mlock);
 			goto copy_err;
 		}
 	}
+	mutex_unlock(&hbp_dev->mlock);
+	if (ret)
+		return ret;
 
 	trace_hbp(hbp_dev->id, "spi-sync", TRACE_END);
 	return 0;
@@ -941,6 +957,8 @@ static int hbp_dev_spi_set_para(struct hbp_device *hbp_dev, int cmd, union usr_d
 {
 	int ret = 0;
 
+	if (!hbp_dev->dev_ops->spi_set_para)
+		return -EOPNOTSUPP;
 	ret = hbp_dev->dev_ops->spi_set_para(hbp_dev->priv, usr->spi_setup.mode,
 		usr->spi_setup.bits_per_word, usr->spi_setup.speed);
 
@@ -953,8 +971,10 @@ static int hbp_dev_spi_set_para(struct hbp_device *hbp_dev, int cmd, union usr_d
 static int hbp_dev_spi_get_para(struct hbp_device *hbp_dev, int cmd, char __user *user_data)
 {
 	int ret = 0;
-	union usr_data data;
+	union usr_data data = {};
 
+	if (!hbp_dev->dev_ops->spi_get_para)
+		return -EOPNOTSUPP;
 	ret = hbp_dev->dev_ops->spi_get_para(hbp_dev->priv, &data.spi_setup.mode,
 		&data.spi_setup.bits_per_word, &data.spi_setup.speed);
 
@@ -983,22 +1003,26 @@ static int hbp_queue_config(unsigned int buf_size, struct frame_queue *queue)
         return -EINVAL;
      }
 
+	mutex_lock(&queue->lock);
 	if (data_size > 0 && (data_size > queue->data_size)) {
-		queue->data_size = data_size;
-		if (queue->data) {
-			kfree(queue->data);
-			queue->data = NULL;
-		}
-		queue->data = kzalloc(data_size, GFP_KERNEL);
-		if (!queue->data) {
+		char *new_data = kzalloc(data_size, GFP_KERNEL);
+
+		if (!new_data) {
+			mutex_unlock(&queue->lock);
 			return -ENOMEM;
 		}
 		ret = frame_init(queue, buf_size);
 		if (ret < 0) {
+			kfree(new_data);
+			mutex_unlock(&queue->lock);
 			hbp_err("failed frame init\n");
 			return ret;
 		}
+		kfree(queue->data);
+		queue->data = new_data;
+		queue->data_size = data_size;
 	}
+	mutex_unlock(&queue->lock);
 
 	return 0;
 }
@@ -1216,8 +1240,9 @@ static int hbp_ctrl_open(struct inode *inode, struct file *file)
 		return -ENODEV;
 	}
 
-	if (iminor(inode) >= MAX_DEVICES) {
+	if (iminor(inode) >= MAX_DEVICES || !g_hbp || !g_hbp->devices[iminor(inode)]) {
 		hbp_err("invalid iminor(inode): %d\n", iminor(inode));
+		module_put(THIS_MODULE);
 		return -EINVAL;
 	}
 

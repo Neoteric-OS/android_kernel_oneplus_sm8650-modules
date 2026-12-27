@@ -447,8 +447,10 @@ static int syna_get_touch_points(void *priv, struct point_info *points)
 				tcm_hcd->event_data.buf,
 				tcm_hcd->event_data.data_length,
 				&tcm_hcd->tp_data);
+	if (retval < 0)
+		return 0;
 
-	max_objects = tcm_hcd->tcm_dev->max_objects;
+	max_objects = min_t(unsigned int, tcm_hcd->tcm_dev->max_objects, MAX_TOUCH_POINTS);
 	//touch_data = &tcm_hcd->tp_data;
 	object_data = &tcm_hcd->tp_data.object_data[0];
 
@@ -462,7 +464,7 @@ static int syna_get_touch_points(void *priv, struct point_info *points)
 			points[idx].touch_major = object_data[idx].x_width;
 			points[idx].width_major = object_data[idx].y_width;
 			obj_attention = obj_attention | (1 << idx);
-			hbp_info("Finger %d: x = %d, y = %d\n", idx, points[idx].x, points[idx].y);
+			hbp_debug("Finger %d: x = %d, y = %d\n", idx, points[idx].x, points[idx].y);
 			break;
 		default:
 			break;
@@ -591,6 +593,9 @@ static int syna_dev_probe(struct platform_device *pdev)
 	return 0;
 
 err_exit:
+	platform_set_drvdata(pdev, NULL);
+	syna_tcm_remove_device(tcm_dev);
+	kfree(tcm_hcd);
 	return ret;
 }
 
@@ -600,7 +605,16 @@ static void syna_dev_remove(struct platform_device *pdev)
 static int syna_dev_remove(struct platform_device *pdev)
 #endif
 {
+	struct syna_tcm *tcm_hcd = platform_get_drvdata(pdev);
+
 	hbp_info("syna_dev_remove.\n");
+	if (tcm_hcd) {
+		syna_tcm_buf_release(&tcm_hcd->event_data);
+		if (tcm_hcd->tcm_dev)
+			syna_tcm_remove_device(tcm_hcd->tcm_dev);
+		platform_set_drvdata(pdev, NULL);
+		kfree(tcm_hcd);
+	}
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0))
 #else
 	return 0;

@@ -87,8 +87,11 @@ static int hbp_match_device_id(struct device_node *np, struct hbp_core *hbp)
 	cnt = of_count_phandle_with_args(hbp->dev->of_node, "hbp,devices", NULL);
 	for (i = 0; i < cnt; i++) {
 		dev_np = of_parse_phandle(hbp->dev->of_node, "hbp,devices", i);
+		if (!dev_np)
+			continue;
 		hbp_info("dev_np %s np %s\n", dev_np->name, np->name);
-		if (dev_np && (dev_np == np)) {
+		if (dev_np == np) {
+			of_node_put(dev_np);
 			ret = of_property_read_u32(np, "device,id", &id);
 			if (ret < 0) {
 				hbp_err("Failed to read device id\n");
@@ -96,6 +99,7 @@ static int hbp_match_device_id(struct device_node *np, struct hbp_core *hbp)
 			}
 			break;
 		}
+		of_node_put(dev_np);
 	}
 
 	hbp_info("matched device id: %d\n", id);
@@ -117,6 +121,7 @@ int hbp_match_bus(struct device *dev, struct bus_operations **bus_ops)
 	bus_dev = bus_find_device_by_name(&platform_bus_type, NULL, np->full_name);
 	if (!bus_dev) {
 		hbp_err("Failed to match bus: %s, defer retry\n", np->full_name);
+		of_node_put(np);
 		return -EPROBE_DEFER;
 	}
 
@@ -125,6 +130,8 @@ int hbp_match_bus(struct device *dev, struct bus_operations **bus_ops)
 	if (bus) {
 		*bus_ops = &bus->spi_ops;
 	}
+	put_device(bus_dev);
+	of_node_put(np);
 
 	return 0;
 }
@@ -603,6 +610,8 @@ static int hbp_core_probe(struct platform_device *pdev)
 	hbp->ws = wakeup_source_register(hbp->dev, "hbp_ws");
 	if (!hbp->ws) {
 		hbp_err("failed to register wakeup source\n");
+		ret = -ENOMEM;
+		platform_set_drvdata(pdev, NULL);
 		goto err_free;
 	}
 
@@ -613,15 +622,16 @@ static int hbp_core_probe(struct platform_device *pdev)
 
 	mutex_init(&hbp->gesture_mtx);
 
+	g_hbp = hbp;
+
 	ret = core_register_dev(hbp);
 	if (ret < 0) {
 		hbp_err("failed to register hbp device\n");
+		g_hbp = NULL;
 		goto err_ws;
 	}
 
 	hbp_register_sysfs(hbp);
-
-	g_hbp = hbp;
 
 	hbp_info("exit %d.\n", ret);
 	return ret;
@@ -649,7 +659,8 @@ static int hbp_core_remove(struct platform_device *pdev)
 	if (hbp->ws) {
 		wakeup_source_unregister(hbp->ws);
 	}
-
+	g_hbp = NULL;
+	platform_set_drvdata(pdev, NULL);
 	kfree(hbp);
 
 	hbp_info("exit.\n");

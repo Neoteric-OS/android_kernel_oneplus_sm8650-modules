@@ -178,9 +178,6 @@ def define_oplus_local_modules():
         name = "oplus_hbp_core",
         module_list = [
             "oplus_hbp_core",
-            "oplus_ft3683g",
-            "oplus_ft3685g",
             "oplus_bsp_tp_hbp_syna_s3910",
-            "oplus_bsp_tp_hbp_goodix_gt99x6"
         ],
     )
