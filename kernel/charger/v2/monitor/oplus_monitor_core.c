@@ -316,7 +316,7 @@ static void oplus_monitor_charge_info_update_work(struct work_struct *work)
 			"main_sub[%d %d %d %d]",
 			chip->main_ibat, chip->main_soc, chip->sub_ibat, chip->sub_soc);
 
-	printk(KERN_INFO "OPLUS_CHG[oplus_charge_info]: "
+	pr_debug("OPLUS_CHG[oplus_charge_info]: "
 		"BATTERY[%d %d %d %d %d %d %d %d %d %d %d 0x%x %d], "
 		"CHARGE[%d %d %d %d], "
 		"WIRED[%d %d %d %d %d 0x%x %d %d %d %d %d], "
@@ -361,10 +361,12 @@ static void oplus_monitor_charge_info_update_work(struct work_struct *work)
 		}
 	}
 
-	if (!chip->wired_online)
+	if (chip->wired_online)
 		dump_count++;
+	else
+		dump_count = 0;
 
-	if ((chip->wired_online || dump_count == DUMP_REG_LOG_CNT_30S)
+	if (chip->wired_online && dump_count >= DUMP_REG_LOG_CNT_30S
 		&& (!chip->vooc_started || oplus_vooc_get_voocphy_support(chip->vooc_topic) == ADSP_VOOCPHY)) {
 		dump_count = 0;
 		oplus_wired_dump_regs();
@@ -1160,7 +1162,7 @@ void oplus_chg_water_inlet_detect(struct oplus_monitor *chip, int reason, int pl
 		/* Store the time of the current removal */
 		pre_timer = local_clock() / TRACK_LOCAL_T_NS_TO_MS_THD;
 		/* Time of calculation */
-		for (i = 0; i < chip->chg_into_liquid_cc_disconnect; i++) {
+		for (i = 0; i < min_t(u32, chip->chg_into_liquid_cc_disconnect, TIMER_SIZE); i++) {
 			if((timer[i].time == 0 || timer[i].time > chip->chg_into_liquid_max_interval_time) ||
 			   timer[i].cid_status == CC_DETECT_NOTPLUG)
 				goto end;
@@ -1177,16 +1179,16 @@ void oplus_chg_water_inlet_detect(struct oplus_monitor *chip, int reason, int pl
 			chip->oplus_liquid_intake_check_led_status = true;
 
 			chg_info("plugin_timer_sum:%llu, ", plugin_timer_sum);
-			index += snprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
+			index += scnprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
 				"plugin_timer_sum:%llu, ", plugin_timer_sum);
 			for (i = 0; i < TIMER_SIZE; i++) {
 				chg_info("timer%d:%llu, ", i, timer[i].time);
-				index += snprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
+				index += scnprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
 				"timer%d:%llu,%d ", i, timer[i].time, timer[i].cid_status);
 			}
-			index += snprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
+			index += scnprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
 				"bat_temp:%d, ", chip->batt_temp);
-			index += snprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
+			index += scnprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
 				"vbus:%d, ", chip->wired_vbus_mv);
 			if (chip->wired_topic != NULL) {
 				oplus_mms_get_item_data(chip->wired_topic,
@@ -1195,16 +1197,17 @@ void oplus_chg_water_inlet_detect(struct oplus_monitor *chip, int reason, int pl
 				oplus_mms_get_item_data(chip->wired_topic,
 						WIRED_ITEM_USB_TEMP_R, &data, true);
 				usb_temp_r = data.intval;
-				index += snprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
+				index += scnprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
 					"usb_temp_l:%d, usb_temp_r:%d, ", usb_temp_l, usb_temp_r);
 			}
-			index += snprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
+			index += scnprintf(&(temp_str[index]), CHG_INTO_L_MAX - index,
 				"led_on:%d", chip->oplus_liquid_intake_led_status);
 
 			msg = oplus_mms_alloc_str_msg(MSG_TYPE_ITEM, MSG_PRIO_MEDIUM, ERR_ITEM_CHG_INTO_LIQUID,
 					      temp_str);
 			if (msg == NULL) {
 				chg_err("alloc chg into liquid error msg error\n");
+				oplus_mms_put(err_topic);
 				return;
 			}
 			rc = oplus_mms_publish_msg(err_topic, msg);
@@ -1227,6 +1230,7 @@ end:
 		chg_info("!!!err cmd\n");
 		break;
 	}
+	oplus_mms_put(err_topic);
 }
 
 static void oplus_mms_water_inlet_detect_work(struct work_struct *work)
@@ -1302,6 +1306,7 @@ static void oplus_liquid_intake_otg_mode_track(struct oplus_monitor *chip)
 		      temp_str);
 	if (msg == NULL) {
 		chg_err("alloc chg into liquid error msg error\n");
+		oplus_mms_put(err_topic);
 		return;
 	}
 	rc = oplus_mms_publish_msg(err_topic, msg);
@@ -1309,6 +1314,7 @@ static void oplus_liquid_intake_otg_mode_track(struct oplus_monitor *chip)
 		chg_err("publish chg into liquid error msg error, rc=%d\n", rc);
 		kfree(msg);
 	}
+	oplus_mms_put(err_topic);
 }
 
 #define DISCHG_PROFILE_INIT_UI 20
@@ -2443,6 +2449,8 @@ static int oplus_monitor_topic_init(struct oplus_monitor *chip)
 	rc = of_property_read_u32(mms_cfg.of_node, "oplus,chg_into_liquid_cc_disconnect", &chip->chg_into_liquid_cc_disconnect);
 	if (rc < 0) {
 		chip->chg_into_liquid_cc_disconnect = 10;
+	if (chip->chg_into_liquid_cc_disconnect > TIMER_SIZE)
+		chip->chg_into_liquid_cc_disconnect = TIMER_SIZE;
 		chg_info("Not find oplus,chg_into_liquid_cc_disconnect err, init 10!\n");
 	}
 
@@ -2553,7 +2561,6 @@ static int oplus_monitor_probe(struct platform_device *pdev)
 track_init_err:
 topic_init_err:
 	platform_set_drvdata(pdev, NULL);
-	devm_kfree(&pdev->dev, chip);
 
 	chg_info("probe error, rc=%d\n", rc);
 	return rc;
@@ -2585,13 +2592,18 @@ static int oplus_monitor_remove(struct platform_device *pdev)
 		oplus_mms_unsubscribe(chip->retention_subs);
 	if (!IS_ERR_OR_NULL(chip->reverse_subs))
 		oplus_mms_unsubscribe(chip->reverse_subs);
+	if (!IS_ERR_OR_NULL(chip->dual_chan_subs))
+		oplus_mms_unsubscribe(chip->dual_chan_subs);
 #if IS_ENABLED(CONFIG_OPLUS_CHG_STATE_KEEP)
 	if (!IS_ERR_OR_NULL(chip->keep_subs))
 		oplus_mms_unsubscribe(chip->keep_subs);
 #endif
+	if (!IS_ERR_OR_NULL(chip->main_gauge_topic))
+		oplus_mms_put(chip->main_gauge_topic);
+	if (!IS_ERR_OR_NULL(chip->sub_gauge_topic))
+		oplus_mms_put(chip->sub_gauge_topic);
 	oplus_chg_track_driver_exit(chip);
 	platform_set_drvdata(pdev, NULL);
-	devm_kfree(&pdev->dev, chip);
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0))
 	return 0;

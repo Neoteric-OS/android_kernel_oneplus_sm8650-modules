@@ -3591,7 +3591,7 @@ static void oplus_comm_smooth_to_soc(struct oplus_chg_comm *chip, bool force)
 			smooth_soc = chip->rsd.smooth_soc_fifo[chip->rsd.smooth_soc_index];
 	}
 
-	chg_info("soc[%d %d %d %d %d %d] avg[%d %d %d %d %d] fifo[%d %d %d %d]\n", chip->rsd.rus_reserve_soc,
+	chg_debug("soc[%d %d %d %d %d %d] avg[%d %d %d %d %d] fifo[%d %d %d %d]\n", chip->rsd.rus_reserve_soc,
 		reserve_soc, pre_soc, soc, smooth_soc, chip->ui_soc, chip->rsd.smooth_soc_index,
 		chip->rsd.smooth_soc_avg_cnt, valid_soc_cnt, sum, chip->rsd.is_soc_jump_range,
 		chip->rsd.smooth_soc_fifo[0], chip->rsd.smooth_soc_fifo[1], chip->rsd.smooth_soc_fifo[2],
@@ -11860,7 +11860,7 @@ static int oplus_comm_pm_resume(struct device *dev)
 	}
 
 	chip->sleep_tm_sec = sleep_time;
-	chg_info("resume, sleep_time=%lu\n", sleep_time);
+	chg_debug("resume, sleep_time=%lu\n", sleep_time);
 
 	spin_lock(&chip->remuse_lock);
 	chip->comm_remuse = true;

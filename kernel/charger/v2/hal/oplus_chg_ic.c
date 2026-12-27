@@ -1266,7 +1266,7 @@ int oplus_chg_ic_virq_trigger(struct oplus_chg_ic_dev *ic_dev,
 	}
 
 err:
-	chg_err("%s[%d] not support\n", ic_dev->manu_name, virq_id);
+	chg_debug("%s[%d] not support\n", ic_dev->manu_name, virq_id);
 	return -ENOTSUPP;
 }
 EXPORT_SYMBOL(oplus_chg_ic_virq_trigger);

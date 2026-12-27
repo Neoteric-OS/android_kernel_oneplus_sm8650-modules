@@ -225,7 +225,7 @@ bool oplus_mms_item_update(struct oplus_mms *mms, u32 item_id, bool check_update
 				item->updated = false;
 			}
 		}
-		if (item->desc.update_thr_down) {
+		if (item->desc.down_thr_enable) {
 			if ((item->data.intval < item->pre_data.intval) &&
 			    (item->pre_data.intval > item->desc.update_thr_down) &&
 			    (item->data.intval < item->desc.update_thr_down)) {
@@ -299,7 +299,7 @@ static int oplus_mms_item_update_by_msg(struct oplus_mms *mms, u32 item_id,
 				item->updated = false;
 			}
 		}
-		if (item->desc.update_thr_down) {
+		if (item->desc.down_thr_enable) {
 			if ((item->data.intval < item->pre_data.intval) &&
 			    (item->pre_data.intval >
 			     item->desc.update_thr_down) &&
@@ -480,20 +480,17 @@ static int __oplus_mms_publish_msg(struct oplus_mms *mms, struct mms_msg *msg)
 
 	mutex_lock(&mms->msg_lock);
 	if (list_empty(&mms->msg_list)) {
-		list_add_tail_rcu(&msg->list, &mms->msg_list);
+		list_add_tail(&msg->list, &mms->msg_list);
 	} else {
-		list_for_each_entry_rcu(temp_msg, &mms->msg_list, list) {
+		list_for_each_entry(temp_msg, &mms->msg_list, list) {
 			if (temp_msg->prio > msg->prio) {
 				temp_list = &temp_msg->list;
 				break;
 			}
 		}
-		list_add_tail_rcu(&msg->list,
-				  !temp_list ? &mms->msg_list : temp_list);
+		list_add_tail(&msg->list,
+			      !temp_list ? &mms->msg_list : temp_list);
 	}
-	synchronize_rcu();
-	mutex_unlock(&mms->msg_lock);
-
 	/* All messages are processed before the device is allowed to sleep */
 	spin_lock(&mms->changed_lock);
 	if (!mms->changed) {
@@ -501,6 +498,7 @@ static int __oplus_mms_publish_msg(struct oplus_mms *mms, struct mms_msg *msg)
 		pm_stay_awake(&mms->dev);
 	}
 	spin_unlock(&mms->changed_lock);
+	mutex_unlock(&mms->msg_lock);
 
 	queue_delayed_work(mms_wq, &mms->msg_work, 0);
 
@@ -583,8 +581,12 @@ int oplus_mms_analysis_ic_err_msg(char *buf, size_t buf_size, int *name_index,
 	int index = 0;
 	int type_index, sub_type_index;
 
-	if (buf == NULL) {
+	if (buf == NULL || buf_size == 0) {
 		chg_err("buf is NULL\n");
+		return -EINVAL;
+	}
+	if (name_index == NULL) {
+		chg_err("name_index is NULL\n");
 		return -EINVAL;
 	}
 	if (type == NULL) {
@@ -612,8 +614,8 @@ int oplus_mms_analysis_ic_err_msg(char *buf, size_t buf_size, int *name_index,
 	*name_index = index;
 
 	/* type */
-	while (*str != 0 && index < buf_size) {
-		if (strncmp("]-[", str, 3) == 0) {
+	while (index < buf_size && *str != 0) {
+		if (buf_size - index >= 3 && strncmp("]-[", str, 3) == 0) {
 			index = index + 3;
 			type_index = index;
 			break;
@@ -621,7 +623,7 @@ int oplus_mms_analysis_ic_err_msg(char *buf, size_t buf_size, int *name_index,
 		index++;
 		str++;
 	}
-	if (*str == 0 || index >= buf_size) {
+	if (index >= buf_size || *str == 0) {
 		chg_err("buf data is error\n");
 		return -EINVAL;
 	}
@@ -629,8 +631,8 @@ int oplus_mms_analysis_ic_err_msg(char *buf, size_t buf_size, int *name_index,
 	str = buf + index;
 
 	/* sub type */
-	while (*str != 0 && index < buf_size) {
-		if (strncmp("]-[", str, 3) == 0) {
+	while (index < buf_size && *str != 0) {
+		if (buf_size - index >= 3 && strncmp("]-[", str, 3) == 0) {
 			index = index + 3;
 			sub_type_index = index;
 			break;
@@ -638,7 +640,7 @@ int oplus_mms_analysis_ic_err_msg(char *buf, size_t buf_size, int *name_index,
 		index++;
 		str++;
 	}
-	if (*str == 0 || index >= buf_size) {
+	if (index >= buf_size || *str == 0) {
 		chg_err("buf data is error\n");
 		return -EINVAL;
 	}
@@ -646,8 +648,8 @@ int oplus_mms_analysis_ic_err_msg(char *buf, size_t buf_size, int *name_index,
 	str = buf + index;
 
 	/* msg index */
-	while (*str != 0 && index < buf_size) {
-		if (strncmp("]:", str, 2) == 0) {
+	while (index < buf_size && *str != 0) {
+		if (buf_size - index >= 2 && strncmp("]:", str, 2) == 0) {
 			index = index + 2;
 			*msg_index = index;
 			break;
@@ -655,7 +657,7 @@ int oplus_mms_analysis_ic_err_msg(char *buf, size_t buf_size, int *name_index,
 		index++;
 		str++;
 	}
-	if (*str == 0 || index >= buf_size) {
+	if (index >= buf_size || *str == 0) {
 		chg_err("buf data is error\n");
 		return -EINVAL;
 	}
@@ -681,6 +683,7 @@ int oplus_mms_wait_topic(const char *name, mms_callback_t call, void *data)
 	topic = oplus_mms_get_by_name(name);
 	if (topic != NULL) {
 		call(topic, data);
+		oplus_mms_put(topic);
 		return 0;
 	}
 
@@ -704,9 +707,12 @@ int oplus_mms_wait_topic(const char *name, mms_callback_t call, void *data)
 	topic = oplus_mms_get_by_name(name);
 	if (topic == NULL)
 		return 0;
-	if (!topic->initialized)
+	if (!topic->initialized) {
+		oplus_mms_put(topic);
 		return 0;
+	}
 	oplus_mms_call(topic);
+	oplus_mms_put(topic);
 
 	return 0;
 }
@@ -963,7 +969,7 @@ static ssize_t data_show(struct device *dev, struct device_attribute *attr,
 		return rc;
 
 	if (oplus_mms_item_is_str(mms, mms->debug_item_id))
-		rc = sprintf(buf, "%s\n", data.strval);
+		rc = sysfs_emit(buf, "%s\n", data.strval ? data.strval : "");
 	else
 		rc = sprintf(buf, "%d\n", data.intval);
 
@@ -980,7 +986,7 @@ static ssize_t subscribe_show(struct device *dev, struct device_attribute *attr,
 
 	rcu_read_lock();
 	list_for_each_entry_rcu(subs, &mms->subscribe_list, list)
-		len += sprintf(buf + len, "%s\n", subs->name);
+		len += sysfs_emit_at(buf, len, "%s\n", subs->name);
 	rcu_read_unlock();
 
 	return len;
@@ -1008,7 +1014,7 @@ static ssize_t overwrite_show(struct device *dev, struct device_attribute *attr,
 	data = item->overwrite_data;
 
 	if (oplus_mms_item_is_str(mms, mms->debug_item_id))
-		rc = sprintf(buf, "%s\n", data.strval);
+		rc = sysfs_emit(buf, "%s\n", data.strval ? data.strval : "");
 	else
 		rc = sprintf(buf, "%d\n", data.intval);
 
@@ -1132,9 +1138,11 @@ static ssize_t items_show(struct device *dev, struct device_attribute *attr,
 	int i = 0;
 	ssize_t len = 0;
 
+	if (mms->desc->item_num <= 0)
+		return 0;
 	for (i = 0; i < mms->desc->item_num - 1; i++)
-		len += sprintf(buf + len, "%d,", mms->desc->item_table[i].desc.item_id);
-	len += sprintf(buf + len, "%d\n", mms->desc->item_table[i].desc.item_id);
+		len += sysfs_emit_at(buf, len, "%d,", mms->desc->item_table[i].desc.item_id);
+	len += sysfs_emit_at(buf, len, "%d\n", mms->desc->item_table[i].desc.item_id);
 
 	return len;
 }
@@ -1222,7 +1230,7 @@ static void userspace_subs_callback(struct mms_subscribe *subs, enum mms_msg_typ
 		if (item->desc.str_data)
 			snprintf(data_env_buf + data_env_len,
 				 PAGE_SIZE - data_env_len, "\"%s\"",
-				 item->data.strval);
+				 item->data.strval ? item->data.strval : "");
 		else
 			snprintf(data_env_buf + data_env_len,
 				 PAGE_SIZE - data_env_len, "%d",
@@ -1257,28 +1265,38 @@ static void oplus_mms_msg_work(struct work_struct *work)
 					msg_work.work);
 	struct mms_msg *msg;
 
-	rcu_read_lock();
-	if (list_empty(&mms->msg_list)) {
-		rcu_read_unlock();
-		spin_lock(&mms->changed_lock);
-		if (likely(mms->changed)) {
-			mms->changed = false;
-			pm_relax(&mms->dev);
+	while (1) {
+		mutex_lock(&mms->msg_lock);
+		if (list_empty(&mms->msg_list)) {
+			spin_lock(&mms->changed_lock);
+			if (likely(mms->changed)) {
+				mms->changed = false;
+				pm_relax(&mms->dev);
+			}
+			spin_unlock(&mms->changed_lock);
+			mutex_unlock(&mms->msg_lock);
+			return;
 		}
-		spin_unlock(&mms->changed_lock);
-		return;
+		msg = list_first_entry(&mms->msg_list, struct mms_msg, list);
+		list_del(&msg->list);
+		mutex_unlock(&mms->msg_lock);
+
+		oplus_mms_notify_caller(mms, msg);
+
+		if (msg->payload == MSG_LOAD_STR && msg->type == MSG_TYPE_ITEM) {
+			struct mms_item *item = oplus_mms_get_item(mms, msg->item_id);
+
+			if (item) {
+				write_lock(&item->lock);
+				if (item->data.strval == (char *)msg->buf)
+					item->data.strval = NULL;
+				if (item->pre_data.strval == (char *)msg->buf)
+					item->pre_data.strval = NULL;
+				write_unlock(&item->lock);
+			}
+		}
+		kfree(msg);
 	}
-	msg = list_entry_rcu(mms->msg_list.next, struct mms_msg, list);
-	rcu_read_unlock();
-	oplus_mms_notify_caller(mms, msg);
-
-	mutex_lock(&mms->msg_lock);
-	list_del_rcu(&msg->list);
-	mutex_unlock(&mms->msg_lock);
-	synchronize_rcu();
-	kfree(msg);
-
-	queue_delayed_work(mms_wq, &mms->msg_work, 0);
 }
 
 static void oplus_mms_callback_work(struct work_struct *work)
@@ -1388,7 +1406,7 @@ __oplus_mms_register(struct device *parent, const struct oplus_mms_desc *desc,
 		rwlock_init(&desc->item_table[i].lock);
 		mutex_init(&desc->item_table[i].update_lock);
 	}
-	INIT_DELAYED_WORK(&mms->update_work, oplus_mms_update_work);
+	INIT_DEFERRABLE_WORK(&mms->update_work, oplus_mms_update_work);
 	INIT_DELAYED_WORK(&mms->msg_work, oplus_mms_msg_work);
 	INIT_WORK(&mms->callback_work, oplus_mms_callback_work);
 	INIT_LIST_HEAD(&mms->subscribe_list);
@@ -1436,7 +1454,7 @@ __oplus_mms_register(struct device *parent, const struct oplus_mms_desc *desc,
 #ifdef CONFIG_OPLUS_CHG_MMS_DEBUG
 device_create_file_err:
 	device_init_wakeup(&mms->dev, false);
-	device_unregister(&mms->dev);
+	device_del(&mms->dev);
 #endif /* CONFIG_OPLUS_CHG_MMS_DEBUG */
 wakeup_init_failed:
 device_add_failed:
@@ -1516,16 +1534,26 @@ void oplus_mms_unregister(struct oplus_mms *mms)
 	struct device_attribute *attr;
 #endif /* CONFIG_OPLUS_CHG_MMS_DEBUG */
 
-	WARN_ON(atomic_dec_return(&mms->use_cnt));
 	mms->removing = true;
 	cancel_delayed_work_sync(&mms->update_work);
 	cancel_delayed_work_sync(&mms->msg_work);
 	cancel_work_sync(&mms->callback_work);
-	sysfs_remove_link(&mms->dev.kobj, "powers");
 #if IS_ENABLED(CONFIG_OPLUS_CHG_MMS_PUBLISH_USERSPACE)
 	if (!IS_ERR_OR_NULL(mms->userspace_subs))
 		oplus_mms_unsubscribe(mms->userspace_subs);
 #endif /* CONFIG_OPLUS_CHG_MMS_PUBLISH_USERSPACE */
+	{
+		struct mms_msg *msg, *tmp;
+
+		mutex_lock(&mms->msg_lock);
+		list_for_each_entry_safe(msg, tmp, &mms->msg_list, list) {
+			list_del(&msg->list);
+			kfree(msg);
+		}
+		mutex_unlock(&mms->msg_lock);
+	}
+	WARN_ON(atomic_dec_return(&mms->use_cnt));
+	sysfs_remove_link(&mms->dev.kobj, "powers");
 #ifdef CONFIG_OPLUS_CHG_MMS_DEBUG
 	attrs = oplus_mms_attributes;
 	while ((attr = *attrs++))
@@ -1562,11 +1590,11 @@ static __init int oplus_mms_class_init(void)
 
 	oplus_mms_class->dev_uevent = oplus_mms_uevent;
 
-	mms_wq = alloc_workqueue("mms_wq", WQ_UNBOUND | WQ_FREEZABLE | WQ_HIGHPRI, 0);
+	mms_wq = alloc_workqueue("mms_wq", WQ_UNBOUND | WQ_FREEZABLE, 0);
 	if (!mms_wq) {
 		pr_err("alloc mms_wq error\n");
 		class_destroy(oplus_mms_class);
-		return ENOMEM;
+		return -ENOMEM;
 	}
 
 	return 0;

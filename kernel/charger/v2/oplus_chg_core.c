@@ -248,7 +248,7 @@ unsigned int oplus_chg_get_nvid_support_flags(void)
 	int len = 0;
 	int rc = 0;
 	int i = 0;
-	struct device_node *node = of_find_node_by_path("/soc/oplus_chg_core");
+	struct device_node *node;
 	struct region_list region_list_arrry[REGION_INDEX_MAX] = {
 		{ 0, NULL },
 	};
@@ -257,6 +257,10 @@ unsigned int oplus_chg_get_nvid_support_flags(void)
 	static bool initialized = false;
 
 	if (initialized)
+		return nvid_support_flags;
+
+	node = of_find_node_by_path("/soc/oplus_chg_core");
+	if (!node)
 		return nvid_support_flags;
 
 	for (i = 0; i < REGION_INDEX_MAX; i++) {
@@ -285,6 +289,7 @@ unsigned int oplus_chg_get_nvid_support_flags(void)
 			kfree(region_list_arrry[i].oplus_region_list);
 	}
 
+	of_node_put(node);
 	initialized = true;
 	return nvid_support_flags;
 }

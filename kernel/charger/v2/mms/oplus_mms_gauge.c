@@ -468,12 +468,12 @@ int oplus_gauge_show_batt_chem_id(struct oplus_mms *topic, char *buf, int len)
 		for (i = 0; i < chip->child_num; i++) {
 			ic = chip->child_list[i].ic_dev;
 			rc = oplus_chg_ic_func(ic, OPLUS_IC_FUNC_GAUGE_GET_CHEM_ID, chemid + i * CHEM_ID_LENGTH,
-					       sizeof(chemid));
+					       CHEM_ID_LENGTH);
 			if (rc < 0)
 				continue;
-			index += snprintf(buf + index, len - index, "[%d][%s]", i, ic->manu_name);
+			index += scnprintf(buf + index, len - index, "[%d][%s]", i, ic->manu_name);
 			for (j = i * CHEM_ID_LENGTH; j < CHEM_ID_LENGTH * (i + 1); j++)
-				index += snprintf(buf + index, len - index, "%x ", chemid[j]);
+				index += scnprintf(buf + index, len - index, "%x ", chemid[j]);
 		}
 	} else {
 		for (i = 0; i < chip->child_num; i++) {
@@ -482,9 +482,9 @@ int oplus_gauge_show_batt_chem_id(struct oplus_mms *topic, char *buf, int len)
 			ic = chip->gauge_ic_comb[i];
 			rc = oplus_chg_ic_func(ic, OPLUS_IC_FUNC_GAUGE_GET_CHEM_ID, chemid, sizeof(chemid));
 			if (rc >= 0) {
-				index += snprintf(buf + index, len - index, "[%d][%s]", i, ic->manu_name);
+				index += scnprintf(buf + index, len - index, "[%d][%s]", i, ic->manu_name);
 				for (j = 0; j < CHEM_ID_LENGTH; j++)
-					index += snprintf(buf + index, len - index, "%x ", chemid[j]);
+					index += scnprintf(buf + index, len - index, "%x ", chemid[j]);
 			}
 		}
 	}
@@ -1219,7 +1219,7 @@ int oplus_gauge_get_batt_sn(struct oplus_mms *topic, char *buff, int size_buffer
 	}
 
 	chip = oplus_mms_get_drvdata(topic);
-	if (!chip || !buff)
+	if (!chip || !buff || size_buffer <= 0 || size_buffer > (int)sizeof(buff_get))
 		return -EINVAL;
 
 	if (strcmp("gauge", topic->desc->name) == 0) {
@@ -1232,7 +1232,8 @@ int oplus_gauge_get_batt_sn(struct oplus_mms *topic, char *buff, int size_buffer
 					i, ic->manu_name, rc);
 				continue;
 			}
-			len = sprintf(buff, "%s", buff_get);
+			buff_get[sizeof(buff_get) - 1] = '\0';
+			len = scnprintf(buff, size_buffer, "%s", buff_get);
 		}
 	}
 	return rc;
@@ -1252,7 +1253,7 @@ int oplus_gauge_get_historic_soh_date(struct oplus_mms *topic, int *buff, int si
 	}
 
 	chip = oplus_mms_get_drvdata(topic);
-	if (!chip || !buff)
+	if (!chip || !buff || size_buffer <= 0 || size_buffer > (int)sizeof(buff_get))
 		return -EINVAL;
 
 	if (strcmp("gauge", topic->desc->name) == 0) {
@@ -2194,13 +2195,19 @@ int oplus_gauge_get_batt_num(void)
 
 int oplus_get_gauge_type(void)
 {
+	static struct oplus_mms_gauge *unsupported_gauge;
 	int rc;
 	int gauge_type = GAUGE_TYPE_UNKNOW;
 
-	if (!g_mms_gauge)
+	if (!g_mms_gauge || g_mms_gauge == unsupported_gauge)
 		return GAUGE_TYPE_UNKNOW;
 
 	rc = oplus_chg_ic_func(g_mms_gauge->gauge_ic, OPLUS_IC_FUNC_GAUGE_GET_GAUGE_TYPE, &gauge_type);
+	if (rc == -ENOTSUPP) {
+		unsupported_gauge = g_mms_gauge;
+		chg_debug("gauge type query not supported, rc=%d\n", rc);
+		return GAUGE_TYPE_UNKNOW;
+	}
 	if (rc < 0) {
 		chg_err("can't get gauge type, rc=%d\n", rc);
 		return GAUGE_TYPE_UNKNOW;
@@ -2802,8 +2809,10 @@ static int oplus_register_tz_thermal(struct oplus_mms_gauge *chip)
 		return PTR_ERR(chip->main_batt_temp_tzd);
 	}
 	ret = thermal_zone_device_enable(chip->main_batt_temp_tzd);
-	if (ret)
+	if (ret) {
 		thermal_zone_device_unregister(chip->main_batt_temp_tzd);
+		chip->main_batt_temp_tzd = NULL;
+	}
 
 	return ret;
 }
@@ -2922,6 +2931,7 @@ static void oplus_mms_gauge_init_work(struct work_struct *work)
 	/* only for project which define oplus,level_shift_ic in dtsi */
 	level_shift_node = of_parse_phandle(node, "oplus,level_shift_ic", 0);
 	if (level_shift_node) {
+		of_node_put(level_shift_node);
 		chip->level_shift_ic = of_get_oplus_chg_ic(node, "oplus,level_shift_ic", 0);
 		if (chip->level_shift_ic == NULL) {
 			chg_err("not find level shift ic\n");
@@ -2941,8 +2951,8 @@ static void oplus_mms_gauge_init_work(struct work_struct *work)
 
 	rc = of_property_count_elems_of_size(node, "oplus,gauge_ic",
 					     sizeof(u32));
-	if (rc < 0) {
-		chg_err("can't get gauge ic number, rc=%d\n", rc);
+	if (rc <= 0 || rc > GAUGE_IC_NUM_MAX) {
+		chg_err("invalid gauge ic number, rc=%d\n", rc);
 		goto init_try_again;
 	}
 	chip->child_num = rc;
@@ -3050,9 +3060,10 @@ init_try_again:
 	}
 init_error:
 	if (chip->child_list) {
-		for (; i >= 0; i--)
+		for (i = min(i, chip->child_num - 1); i >= 0; i--)
 			chip->child_list[i].ic_dev = NULL;
 		devm_kfree(chip->dev, chip->child_list);
+		chip->child_list = NULL;
 	}
 	return;
 }
@@ -4568,12 +4579,12 @@ static int oplus_mms_gauge_get_zy_gauge_soh(struct oplus_mms *mms, int gauge_typ
 			    chip->child_list[chip->main_gauge].capacity_ratio > 0) {
 				batt_capacity_mah = batt_capacity_mah *
 					chip->child_list[chip->main_gauge].capacity_ratio / 100;
-				batt_soh = batt_qmax_1  / batt_capacity_mah;
+				batt_soh = batt_capacity_mah > 0 ? batt_qmax_1 * 100 / batt_capacity_mah : 0;
 			} else if (batt_qmax_1 <= 0 && batt_qmax_2 > 0 &&
 			    chip->child_list[__ffs(chip->sub_gauge)].capacity_ratio > 0) {
 				batt_capacity_mah = batt_capacity_mah *
 					chip->child_list[__ffs(chip->sub_gauge)].capacity_ratio / 100;
-				batt_soh = batt_qmax_2 / batt_capacity_mah;
+				batt_soh = batt_capacity_mah > 0 ? batt_qmax_2 * 100 / batt_capacity_mah : 0;
 			} else if (batt_qmax_1 <= 0 && batt_qmax_2 <= 0) {
 				batt_soh = 0;
 			}
@@ -5447,7 +5458,7 @@ static const struct oplus_mms_desc oplus_mms_gauge_desc = {
 	.item_num = ARRAY_SIZE(oplus_mms_gauge_item),
 	.update_items = oplus_mms_gauge_update_item,
 	.update_items_num = ARRAY_SIZE(oplus_mms_gauge_update_item),
-	.update_interval = 10000, /* ms */
+	.update_interval = 30000, /* ms */
 	.update = oplus_mms_gauge_update,
 	.set_update_mode = oplus_mms_gauge_read_mode_set,
 };
@@ -5677,8 +5688,8 @@ static void oplus_mms_gauge_set_curve_work(struct work_struct *work)
 {
 	struct oplus_mms_gauge *chip =
 		container_of(work, struct oplus_mms_gauge, gauge_set_curve_work);
-	int type;
-	unsigned int adapter_id;
+	int type = CHARGER_SUBTYPE_DEFAULT;
+	unsigned int adapter_id = 0;
 	union mms_msg_data data = { 0 };
 	int rc;
 	int batt_temp_region;
@@ -5728,9 +5739,10 @@ static void oplus_mms_gauge_set_curve_work(struct work_struct *work)
 		if (rc < 0) {
 			type = OPLUS_CHG_WLS_UNKNOWN;
 			chg_err("get wls type err\n");
+		} else {
+			type = data.intval;
 		}
 		adapter_id = 0;
-		type = data.intval;
 
 		oplus_mms_get_item_data(chip->comm_topic, COMM_ITEM_TEMP_REGION, &data, false);
 		batt_temp_region = data.intval;
@@ -6379,12 +6391,18 @@ static int oplus_mms_gauge_topic_init(struct oplus_mms_gauge *chip)
 		mms_cfg.update_interval = 0;
 		mms_desc = devm_kzalloc(chip->dev, sizeof(struct oplus_mms_desc) * chip->child_num,
 					GFP_KERNEL);
+		if (!mms_desc)
+			return -ENOMEM;
 		for (i = 0; i < chip->child_num; i++) {
 			name = devm_kzalloc(chip->dev, sizeof(char) * GAUGE_NAME_LENGTH,
 					GFP_KERNEL);
+			if (!name)
+				return -ENOMEM;
 			if (i != 0) {
 				item = devm_kzalloc(chip->dev,
 					sizeof(struct mms_item) * ARRAY_SIZE(oplus_mms_sub_gauge_item), GFP_KERNEL);
+				if (!item)
+					return -ENOMEM;
 				memcpy(item, oplus_mms_sub_gauge_item, sizeof(oplus_mms_sub_gauge_item));
 			}
 			snprintf(name, GAUGE_NAME_LENGTH, "gauge:%d", i);
@@ -6403,15 +6421,19 @@ static int oplus_mms_gauge_topic_init(struct oplus_mms_gauge *chip)
 			if (strcmp("gauge:0", mms_desc[i].name) == 0) {
 				chip->gauge_topic_parallel[chip->main_gauge] =
 					devm_oplus_mms_register(chip->dev, &mms_desc[i], &mms_cfg);
-				if (IS_ERR(chip->gauge_topic_parallel[chip->main_gauge]))
+				if (IS_ERR(chip->gauge_topic_parallel[chip->main_gauge])) {
 					chg_err(" error to register main_gauge topic\n");
+					chip->gauge_topic_parallel[chip->main_gauge] = NULL;
+				}
 				else
 					chg_info(" register main_gauge topic success %s\n", mms_desc[i].name);
 			} else {
 				chip->gauge_topic_parallel[__ffs(chip->sub_gauge)] =
 					devm_oplus_mms_register(chip->dev, &mms_desc[i], &mms_cfg);
-				if (IS_ERR(chip->gauge_topic_parallel[__ffs(chip->sub_gauge)]))
+				if (IS_ERR(chip->gauge_topic_parallel[__ffs(chip->sub_gauge)])) {
 					chg_err(" error to register sub_gauge topic\n");
+					chip->gauge_topic_parallel[__ffs(chip->sub_gauge)] = NULL;
+				}
 				else
 					chg_info(" register sub_gauge topic success %s\n", mms_desc[i].name);
 			}
@@ -6927,10 +6949,30 @@ static int oplus_mms_gauge_remove(struct platform_device *pdev)
 		oplus_mms_unsubscribe(chip->comm_subs);
 	if (!IS_ERR_OR_NULL(chip->wired_subs))
 		oplus_mms_unsubscribe(chip->wired_subs);
+	if (!IS_ERR_OR_NULL(chip->vooc_subs))
+		oplus_mms_unsubscribe(chip->vooc_subs);
+	if (!IS_ERR_OR_NULL(chip->parallel_subs))
+		oplus_mms_unsubscribe(chip->parallel_subs);
+	if (!IS_ERR_OR_NULL(chip->wls_subs))
+		oplus_mms_unsubscribe(chip->wls_subs);
+	if (!IS_ERR_OR_NULL(chip->batt_bal_subs))
+		oplus_mms_unsubscribe(chip->batt_bal_subs);
+	if (!IS_ERR_OR_NULL(chip->ufcs_subs))
+		oplus_mms_unsubscribe(chip->ufcs_subs);
+	if (!IS_ERR_OR_NULL(chip->pps_subs))
+		oplus_mms_unsubscribe(chip->pps_subs);
 	if (!IS_ERR_OR_NULL(chip->gauge_subs))
 		oplus_mms_unsubscribe(chip->gauge_subs);
 	if (!IS_ERR_OR_NULL(chip->cpa_subs))
 		oplus_mms_unsubscribe(chip->cpa_subs);
+	if (!IS_ERR_OR_NULL(chip->err_topic))
+		oplus_mms_put(chip->err_topic);
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0))
+	if (!IS_ERR_OR_NULL(chip->main_batt_temp_tzd)) {
+		thermal_zone_device_unregister(chip->main_batt_temp_tzd);
+		chip->main_batt_temp_tzd = NULL;
+	}
+#endif
 	for (i = 0; i < chip->ddrc_num; i++) {
 		if (chip->ddrc_strategy[i] != NULL)
 			oplus_chg_strategy_release(chip->ddrc_strategy[i]);
@@ -6941,10 +6983,12 @@ static int oplus_mms_gauge_remove(struct platform_device *pdev)
 	oplus_chg_unreg_mutual_notifier(&chip->calib_update_mutual);
 	oplus_chg_unreg_mutual_notifier(&chip->calib_obtain_mutual);
 
+	destroy_votable(chip->target_shutdown_voltage_votable);
+	destroy_votable(chip->target_term_voltage_votable);
 	destroy_votable(chip->gauge_term_voltage_votable);
 	destroy_votable(chip->gauge_shutdown_voltage_votable);
 	destroy_votable(chip->gauge_update_votable);
-	devm_kfree(&pdev->dev, chip);
+	g_mms_gauge = NULL;
 	platform_set_drvdata(pdev, NULL);
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0))
