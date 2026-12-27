@@ -3014,13 +3014,12 @@ int ipa_register_notifier(void *fn_ptr)
 	struct ipa_notifier_block_data *ipa_notifier_block;
 	if (fn_ptr == NULL)
 		return -EFAULT;
-	spin_lock(&ipa3_ctx->notifier_lock);
-	ipa_notifier_block = (struct ipa_notifier_block_data *)kzalloc(sizeof(struct ipa_notifier_block_data), GFP_KERNEL);
+	ipa_notifier_block = kzalloc(sizeof(struct ipa_notifier_block_data), GFP_KERNEL);
 	if (ipa_notifier_block == NULL) {
 		IPAWANERR("Buffer threshold notifier failure\n");
-		spin_unlock(&ipa3_ctx->notifier_lock);
-		return -EFAULT;
+		return -ENOMEM;
 	}
+	spin_lock(&ipa3_ctx->notifier_lock);
 	ipa_notifier_block->ipa_rmnet_notifier.notifier_call = fn_ptr;
 	list_add(&ipa_notifier_block->entry, &ipa3_ctx->notifier_block_list_head);
 	raw_notifier_chain_register(ipa3_ctx->ipa_rmnet_notifier_list_internal,

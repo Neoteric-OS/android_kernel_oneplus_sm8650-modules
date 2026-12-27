@@ -1809,35 +1809,35 @@ static long ipa_lnx_stats_ioctl(struct file *filp,
 			retval = ipa_get_generic_stats((unsigned long) consolidated_stats->generic_stats);
 			if (retval) {
 				IPA_STATS_ERR("ipa get generic stats fail");
-				break;
+				goto free_consolidated_stats;
 			}
 		}
 		if (consolidated_stats->log_type_mask & TLPD_IPA_LOG_TYPE_CLOCK_STATS) {
 			retval = ipa_get_clock_stats((unsigned long) consolidated_stats->clock_stats);
 			if (retval) {
 				IPA_STATS_ERR("ipa get clock stats fail");
-				break;
+				goto free_consolidated_stats;
 			}
 		}
 		if (consolidated_stats->log_type_mask & TLPD_IPA_LOG_TYPE_WLAN_STATS) {
 			retval = ipa_get_wlan_inst_stats((unsigned long) consolidated_stats->wlan_stats);
 			if (retval) {
 				IPA_STATS_ERR("ipa get wlan inst stats fail");
-				break;
+				goto free_consolidated_stats;
 			}
 		}
 		if (consolidated_stats->log_type_mask & TLPD_IPA_LOG_TYPE_ETH_STATS) {
 			retval = ipa_get_eth_inst_stats((unsigned long) consolidated_stats->eth_stats);
 			if (retval) {
 				IPA_STATS_ERR("ipa get eth inst stats fail");
-				break;
+				goto free_consolidated_stats;
 			}
 		}
 		if (consolidated_stats->log_type_mask & TLPD_IPA_LOG_TYPE_USB_STATS) {
 			retval = ipa_get_usb_inst_stats((unsigned long) consolidated_stats->usb_stats);
 			if (retval) {
 				IPA_STATS_ERR("ipa get usb inst stats fail");
-				break;
+				goto free_consolidated_stats;
 			}
 		}
 		if (consolidated_stats->log_type_mask & TLPD_IPA_LOG_TYPE_MHIP_STATS) {
@@ -1845,7 +1845,7 @@ static long ipa_lnx_stats_ioctl(struct file *filp,
 			retval = ipa_get_mhip_inst_stats((unsigned long) consolidated_stats->mhip_stats);
 			if (retval) {
 				IPA_STATS_ERR("ipa get mhip inst stats fail");
-				break;
+				goto free_consolidated_stats;
 			}
 #endif
 		}
@@ -1853,9 +1853,11 @@ static long ipa_lnx_stats_ioctl(struct file *filp,
 			retval = ipa_get_page_recycle_stats((unsigned long) consolidated_stats->recycle_stats);
 			if (retval) {
 				IPA_STATS_ERR("ipa get page recycle stats fail\n");
-				break;
+				goto free_consolidated_stats;
 			}
 		}
+free_consolidated_stats:
+		kfree(consolidated_stats);
 		break;
 	default:
 		retval = -ENOTTY;

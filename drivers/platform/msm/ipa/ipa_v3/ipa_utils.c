@@ -9479,7 +9479,7 @@ int ipa3_cfg_ep_holb(u32 clnt_hdl, const struct ipa_ep_cfg_holb *ep_holb)
 	if (ipa3_ctx->ipa_hw_type >= IPA_HW_v4_5) {
 		ipa3_ctx->ep[clnt_hdl].holb.en = IPA_HOLB_TMR_DIS;
 		ipahal_write_reg_n_fields(IPA_ENDP_INIT_HOL_BLOCK_EN_n,
-			clnt_hdl, ep_holb);
+			clnt_hdl, &ipa3_ctx->ep[clnt_hdl].holb);
 	}
 
 	/* Configure timer */
@@ -9496,6 +9496,7 @@ int ipa3_cfg_ep_holb(u32 clnt_hdl, const struct ipa_ep_cfg_holb *ep_holb)
 		if (res) {
 			IPAERR("failed to process HOLB timer tmr=%u\n",
 				ep_holb->tmr_val);
+			IPA_ACTIVE_CLIENTS_DEC_EP(ipa3_get_client_mapping(clnt_hdl));
 			ipa_assert();
 			return res;
 		}
@@ -9569,6 +9570,7 @@ int ipa3_force_cfg_ep_holb(u32 clnt_hdl,
 		if (res) {
 			IPAERR("failed to process HOLB timer tmr=%u\n",
 				ep_holb->tmr_val);
+			IPA_ACTIVE_CLIENTS_DEC_EP(ipa3_get_client_mapping(clnt_hdl));
 			ipa_assert();
 			return res;
 		}
@@ -13709,10 +13711,10 @@ void __ipa_ntn3_prod_stats_get(struct ipa_ntn3_stats_rx *stats, enum ipa_client_
 {
 	int ch_id, ipa_ep_idx;
 
-	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
 	ipa_ep_idx = ipa_get_ep_mapping(client);
 	if (ipa_ep_idx == IPA_EP_NOT_ALLOCATED)
 		return;
+	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
 	ch_id = ipa3_ctx->ep[ipa_ep_idx].gsi_chan_hdl;
 
 	stats->pending_db_after_rollback = gsi_ntn3_client_stats_get(ipa_ep_idx, 4, ch_id);
@@ -13734,10 +13736,10 @@ void __ipa_ntn3_cons_stats_get(struct ipa_ntn3_stats_tx *stats, enum ipa_client_
 {
 	int ch_id, ipa_ep_idx;
 
-	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
 	ipa_ep_idx = ipa_get_ep_mapping(client);
 	if (ipa_ep_idx == IPA_EP_NOT_ALLOCATED)
 		return;
+	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
 	ch_id = ipa3_ctx->ep[ipa_ep_idx].gsi_chan_hdl;
 
 	stats->pending_db_after_rollback = gsi_ntn3_client_stats_get(ipa_ep_idx, 4, ch_id);
@@ -13777,10 +13779,10 @@ void ipa3_eth_get_status(u32 client, int scratch_id,
 	int ch_id;
 	int ipa_ep_idx;
 
-	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
 	ipa_ep_idx = ipa_get_ep_mapping(client);
 	if (ipa_ep_idx == IPA_EP_NOT_ALLOCATED)
 		return;
+	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
 	ch_id = ipa3_ctx->ep[ipa_ep_idx].gsi_chan_hdl;
 
 	/*
