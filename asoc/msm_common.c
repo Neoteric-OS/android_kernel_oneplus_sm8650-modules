@@ -1014,7 +1014,12 @@ static int msm_qos_ctl_put(struct snd_kcontrol *kcontrol,
 {
 	cpumask_t expected_cpu_map = CPU_MASK_NONE;
 	cpumask_t *cluster_cpu_mask = NULL;
-	qos_vote_status = ucontrol->value.enumerated.item[0];
+	int new_status = ucontrol->value.enumerated.item[0];
+
+	if (new_status == qos_vote_status)
+		return 0;
+
+	qos_vote_status = new_status;
 
 	cluster_cpu_mask = topology_core_cpumask(cluster_first_cpu[0]);
 	pr_debug("%s: qos_vote_status = %d, qos_client_active_cnt = %d.\n",
