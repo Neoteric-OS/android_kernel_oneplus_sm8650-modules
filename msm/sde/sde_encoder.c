@@ -2252,8 +2252,19 @@ void sde_encoder_irq_control(struct drm_encoder *drm_enc, bool enable)
 	}
 
 	priv = sde_kms->dev->dev_private;
-	if (IS_DISP_OP_HWIO(priv->disp_op))
-		sde_kms_cpu_vote_for_irq(sde_kms, enable);
+	if (IS_DISP_OP_HWIO(priv->disp_op)) {
+		bool update_vote = false;
+
+		mutex_lock(&sde_enc->pm_qos_lock);
+		if (sde_enc->irq_qos_voted != enable) {
+			sde_enc->irq_qos_voted = enable;
+			update_vote = true;
+		}
+		mutex_unlock(&sde_enc->pm_qos_lock);
+
+		if (update_vote)
+			sde_kms_cpu_vote_for_irq(sde_kms, enable);
+	}
 
 }
 
