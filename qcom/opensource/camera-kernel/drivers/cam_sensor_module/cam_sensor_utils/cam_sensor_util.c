@@ -625,7 +625,7 @@ static int cam_sensor_handle_slave_info(
 static int cam_sensor_handle_sequential_xfer(
 	uint32_t *cmd_buf,
 	struct i2c_settings_array *i2c_reg_settings,
-	enum cam_sensor_i2c_cmd_type opcode,
+	enum camera_sensor_cmd_type opcode,
 	struct list_head **list_ptr)
 {
 	int rc = 0;
