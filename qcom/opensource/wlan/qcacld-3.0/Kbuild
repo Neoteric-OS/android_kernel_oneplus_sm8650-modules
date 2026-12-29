@@ -52,6 +52,13 @@ include \
 
 include $(WLAN_ROOT)/configs/$(CONFIG_QCA_CLD_WLAN_PROFILE)_defconfig
 
+ifeq ($(CONFIG_WIFI_MONITOR_SUPPORT_Y_WLAN_TX_MON_2_0), y)
+CONFIG_WLAN_TX_MON_2_0 := y
+endif
+ifneq ($(CONFIG_WLAN_CTRL_NAME),)
+WLAN_CTRL_NAME ?= $(patsubst "%",%,$(CONFIG_WLAN_CTRL_NAME))
+endif
+
 # add configurations in WLAN_CFG_OVERRIDE
 $(foreach cfg, $(WLAN_CFG_OVERRIDE), \
 	$(eval $(cfg)) \
