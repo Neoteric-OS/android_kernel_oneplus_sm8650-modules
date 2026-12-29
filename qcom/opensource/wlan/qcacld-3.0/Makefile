@@ -7,10 +7,12 @@ KBUILD_OPTIONS := WLAN_ROOT=$(shell cd $(KERNEL_SRC); readlink -e $(M))
 WLAN_CHIPSET := qca_cld3
 LOCAL_DEV_NAME := $(patsubst .%,%,\
 	$(lastword $(strip $(subst /, ,$(M)))))
+WLAN_CONFIG_PROFILE := $(subst _,-,$(LOCAL_DEV_NAME))
 
 KBUILD_EXTRA := \
     CONFIG_CNSS_OUT_OF_TREE=y \
     CONFIG_IPA_OUT_OF_TREE=y \
+    CONFIG_QCA_CLD_WLAN_PROFILE=pineapple_gki_$(WLAN_CONFIG_PROFILE) \
     WLAN_PROFILE=$(LOCAL_DEV_NAME) \
     DYNAMIC_SINGLE_CHIP=$(LOCAL_DEV_NAME) \
     MODNAME=$(WLAN_CHIPSET)_$(LOCAL_DEV_NAME) \
