@@ -1,3 +1,5 @@
-oplus_bsp_tp_custom-y := touch.o
+# SPDX-License-Identifier: GPL-2.0-only
+ccflags-y += -I$(srctree)/$(src) -I$(srctree)/$(src)/..
 
-obj-$(CONFIG_TOUCHPANEL_CUSTOM)	+= oplus_bsp_tp_custom.o
+obj-m := oplus_bsp_tp_custom.o
+oplus_bsp_tp_custom-y := touch.o

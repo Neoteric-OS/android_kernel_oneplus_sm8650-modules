@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+CHIPSET_COMPANY ?= QCOM
 KBUILD_OPTIONS += CONFIG_OPLUS_SECURE_COMMON=m
 KBUILD_OPTIONS += OPLUS_OUT_OF_TREE_KO=y
 
@@ -10,5 +12,8 @@ endif
 
 KERNEL_SRC ?= /lib/modules/$(shell uname -r)/build
 M ?= $(shell pwd)
+
+all: modules
+
 modules modules_install clean:
-	$(MAKE) -C $(KERNEL_SRC) M=$(M) $(KBUILD_OPTIONS) $(@)
+	$(MAKE) -C $(KERNEL_SRC) M=$(M) $(KBUILD_OPTIONS) $@

@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Copyright (C) 2018-2022 Oplus. All rights reserved.
+ccflags-y += -I$(srctree)/$(src)
 
-# Qcom platform feature
+obj-m += oplus_bsp_dfr_keyevent_handler.o
+oplus_bsp_dfr_keyevent_handler-y := common/keyevent_handler/keyevent_handler.o
 
-#ifdef OPLUS_FEATURE_PMIC_MONITOR
-obj-$(CONFIG_OPLUS_FEATURE_PMIC_MONITOR) += qcom/qcom_pmic_monitor/
-#endif /* OPLUS_FEATURE_PMIC_MONITOR */
+obj-m += oplus_bsp_dfr_pmic_monitor.o
+oplus_bsp_dfr_pmic_monitor-y := \
+	qcom/qcom_pmic_monitor/oplus_pmic_info_smem.o \
+	qcom/qcom_pmic_monitor/main.o \
+	qcom/qcom_pmic_monitor/oplus_pmic_machine_state.o \
+	qcom/qcom_pmic_monitor/oplus_ocp_dev.o \
+	qcom/qcom_pmic_monitor/oplus_ocp_state_nvmem.o
 
-#ifdef OPLUS_FEATURE_QCOM_PMICWD
-obj-$(CONFIG_OPLUS_FEATURE_QCOM_PMICWD) += qcom/qcom_pmicwd/
-#endif /* OPLUS_FEATURE_QCOM_PMICWD */
+obj-m += oplus_bsp_dfr_dump_device_info.o
+oplus_bsp_dfr_dump_device_info-y := qcom/dump_device_info/dump_device_info.o
 
-#ifdef OPLUS_FEATURE_DUMP_DEVICE_INFO
-obj-$(CONFIG_OPLUS_FEATURE_DUMP_DEVICE_INFO)	+=  qcom/dump_device_info/
-#endif /* OPLUS_FEATURE_DUMP_DEVICE_INFO */
+obj-m += oplus_bsp_dfr_dump_reason.o
+oplus_bsp_dfr_dump_reason-y := qcom/dump_reason/dump_reason.o
 
-#ifdef OPLUS_FEATURE_DUMP_REASON
-obj-$(CONFIG_OPLUS_FEATURE_DUMP_REASON)	+=  qcom/dump_reason/
-#endif /* OPLUS_FEATURE_DUMP_REASON */
-
-# common feature
-#ifdef OPLUS_FEATURE_KEYEVENT_HANDLER
-obj-$(CONFIG_OPLUS_FEATURE_KEYEVENT_HANDLER) += common/keyevent_handler/
-#endif /* OPLUS_FEATURE_KEYEVENT_HANDLER */
+obj-m += oplus_bsp_dfr_pmic_watchdog.o
+oplus_bsp_dfr_pmic_watchdog-y := \
+	qcom/qcom_pmicwd/qcom_pmicwd.o \
+	qcom/qcom_pmicwd/qcom_pwkpwr.o \
+	qcom/qcom_pmicwd/qcom_pmicwd_inject.o
