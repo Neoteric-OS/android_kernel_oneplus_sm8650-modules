@@ -5375,6 +5375,19 @@ void cvp_iris_hfi_delete_device(void *device)
 	if (!dev)
 		return;
 
+	if (dev->res && dev->res->pm_qos.pm_qos_hdls) {
+		u32 i;
+
+		for (i = 0; i < dev->res->pm_qos.silver_count; i++) {
+			struct dev_pm_qos_request *qos_hdl =
+				&dev->res->pm_qos.pm_qos_hdls[i];
+			if (dev_pm_qos_request_active(qos_hdl))
+				dev_pm_qos_remove_request(qos_hdl);
+		}
+		kfree(dev->res->pm_qos.pm_qos_hdls);
+		dev->res->pm_qos.pm_qos_hdls = NULL;
+	}
+
 	mutex_destroy(&dev->lock);
 	destroy_workqueue(dev->cvp_workq);
 	destroy_workqueue(dev->iris_pm_workq);
