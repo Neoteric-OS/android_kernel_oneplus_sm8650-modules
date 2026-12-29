@@ -2,6 +2,7 @@ KERNEL_SRC ?= /lib/modules/$(shell uname -r)/build
 
 KBUILD_OPTIONS := RMNET_SHS_ROOT=$(PWD)
 KBUILD_OPTIONS += MODNAME?=rmnet_shs
+KBUILD_OPTIONS += RMNET_CORE_INC_DIR=$(KERNEL_SRC)/$(M)/../../datarmnet/core
 export KBUILD_EXTRA_SYMBOLS := $(OUT_DIR)/../sm8650-modules/qcom/opensource/datarmnet/core/Module.symvers
 M ?= $(shell pwd)
 

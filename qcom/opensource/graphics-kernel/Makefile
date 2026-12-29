@@ -10,7 +10,8 @@ KBUILD_OPTIONS += MODNAME=msm_kgsl
 KBUILD_OPTIONS += KGSL_PATH=$(KGSL_MODULE_ROOT)
 
 export KBUILD_EXTRA_SYMBOLS := \
-    $(OUT_DIR)/../sm8650-modules/qcom/opensource/mm-drivers/hw_fence/Module.symvers
+    $(OUT_DIR)/../sm8650-modules/qcom/opensource/mm-drivers/hw_fence/Module.symvers \
+    $(OUT_DIR)/../sm8650-modules/qcom/opensource/synx-kernel/Module.symvers
 
 all: modules
 

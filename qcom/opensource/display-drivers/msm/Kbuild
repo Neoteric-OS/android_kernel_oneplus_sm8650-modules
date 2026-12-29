@@ -155,6 +155,9 @@ LINUX_INC +=	-I$(DISPLAY_ROOT) \
 	-I$(DISPLAY_ROOT)/../mm-drivers/hfi_core/inc \
 	-I$(DISPLAY_ROOT)/../mm-drivers/msm_ext_display/include \
 	-I$(DISPLAY_ROOT)/../mm-drivers/sync_fence/include \
+	-I$(DISPLAY_ROOT)/../securemsm-kernel \
+	-I$(DISPLAY_ROOT)/../synx-kernel/include/uapi/synx/media \
+	-I$(DISPLAY_ROOT)/../synx-kernel/msm/synx \
 	-I$(DISPLAY_ROOT)/include/uapi/display \
 
 #ifdef OPLUS_FEATURE_DISPLAY

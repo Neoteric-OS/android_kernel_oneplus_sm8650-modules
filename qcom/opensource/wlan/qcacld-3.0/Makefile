@@ -9,6 +9,7 @@ LOCAL_DEV_NAME := $(patsubst .%,%,\
 	$(lastword $(strip $(subst /, ,$(M)))))
 
 KBUILD_EXTRA := \
+    CONFIG_CNSS_OUT_OF_TREE=y \
     CONFIG_IPA_OUT_OF_TREE=y \
     WLAN_PROFILE=$(LOCAL_DEV_NAME) \
     DYNAMIC_SINGLE_CHIP=$(LOCAL_DEV_NAME) \

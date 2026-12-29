@@ -2,6 +2,7 @@
 RMNET_APS_SELECT := CONFIG_RMNET_APS=m
 KBUILD_OPTIONS += $(RMNET_APS_SELECT)
 KBUILD_OPTIONS += $(KBUILD_EXTRA) # Extra config if any
+KBUILD_OPTIONS += RMNET_CORE_INC_DIR=$(KERNEL_SRC)/$(M)/../../datarmnet/core
 export KBUILD_EXTRA_SYMBOLS := $(OUT_DIR)/../sm8650-modules/qcom/opensource/datarmnet/core/Module.symvers
 
 M ?= $(shell pwd)
