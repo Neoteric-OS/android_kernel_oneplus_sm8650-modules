@@ -1,5 +1,8 @@
 KBUILD_OPTIONS+= SYNX_ROOT=$(KERNEL_SRC)/$(M)
 
+export KBUILD_EXTRA_SYMBOLS := \
+    $(OUT_DIR)/../sm8650-modules/qcom/opensource/mm-drivers/hw_fence/Module.symvers
+
 all:
 	$(MAKE) -C $(KERNEL_SRC) M=$(M) modules $(KBUILD_OPTIONS)
 modules_install:
