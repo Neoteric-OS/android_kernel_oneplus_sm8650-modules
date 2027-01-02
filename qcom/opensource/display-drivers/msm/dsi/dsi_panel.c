@@ -2758,6 +2758,11 @@ static bool oplus_pwm_legacy_cmd_fallback(enum dsi_cmd_set_type type,
 		*prop_name = "qcom,mdss-dsi-nolp-onepulse-command";
 		*state_name = "qcom,mdss-dsi-nolp-onepulse-command-state";
 		return true;
+	case DSI_CMD_AOD_OFF_COMPENSATION_PWM_MODE1:
+	case DSI_CMD_AOD_OFF_COMPENSATION_PWM_MODE2:
+		*prop_name = "qcom,mdss-dsi-aod-off-compensation-onepulse-command";
+		*state_name = "qcom,mdss-dsi-aod-off-compensation-onepulse-command-state";
+		return true;
 	case DSI_CMD_PWM_TIMMING_SWITCH_L1:
 		*prop_name = "qcom,mdss-dsi-timming-pwm-switch-onepulse-command";
 		*state_name = "qcom,mdss-dsi-timming-pwm-switch-onepulse-command-state";

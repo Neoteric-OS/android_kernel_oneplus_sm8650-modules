@@ -24,6 +24,8 @@
 
 extern int dynamic_osc_clock;
 bool oplus_enhance_mipi_strength = false;
+bool g_oplus_vreg_ctrl_config = false;
+EXPORT_SYMBOL(g_oplus_vreg_ctrl_config);
 bool apollo_backlight_enable = false;
 
 static int oplus_panel_parse_common_config(struct dsi_panel *panel)
@@ -112,6 +114,13 @@ static int oplus_panel_parse_sequence_config(struct dsi_panel *panel)
 	panel->oplus_panel.enhance_mipi_strength = utils->read_bool(utils->data, "oplus,enhance_mipi_strength");
 	oplus_enhance_mipi_strength = panel->oplus_panel.enhance_mipi_strength;
 	OPLUS_DSI_INFO("lcm enhance_mipi_strength: %s\n", panel->oplus_panel.enhance_mipi_strength ? "true" : "false");
+
+	panel->oplus_panel.oplus_vreg_ctrl_flag = utils->read_bool(utils->data, "oplus,vreg_ctrl_flag");
+	g_oplus_vreg_ctrl_config = panel->oplus_panel.oplus_vreg_ctrl_flag;
+	OPLUS_DSI_INFO("lcm oplus_vreg_ctrl_flag: %s\n", panel->oplus_panel.oplus_vreg_ctrl_flag ? "true" : "false");
+
+	panel->oplus_panel.dozedisable_esdcheck_delay = utils->read_bool(utils->data, "oplus,dozedisable-esdcheck-delay");
+	OPLUS_DSI_INFO("oplus,dozedisable-esdcheck-delay: %s\n", panel->oplus_panel.dozedisable_esdcheck_delay ? "true" : "false");
 
 	ret = utils->read_u32(utils->data, "oplus,wait-te-config", &panel->oplus_panel.wait_te_config);
 	if (ret) {

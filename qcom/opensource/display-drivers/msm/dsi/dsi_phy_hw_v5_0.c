@@ -13,6 +13,7 @@
 #include "dsi_catalog.h"
 #ifdef OPLUS_FEATURE_DISPLAY
 #include "dsi_display.h"
+#include <soc/oplus/system/oplus_project.h>
 #endif
 
 #define DSIPHY_CMN_REVISION_ID0                                   0x000
@@ -121,6 +122,7 @@
 
 #ifdef OPLUS_FEATURE_DISPLAY
 extern bool oplus_enhance_mipi_strength;
+extern bool g_oplus_vreg_ctrl_config;
 #endif /* OPLUS_FEATURE_DISPLAY */
 
 static int dsi_phy_hw_v5_0_is_pll_on(struct dsi_phy_hw *phy)
@@ -381,6 +383,16 @@ static void dsi_phy_hw_dphy_enable(struct dsi_phy_hw *phy, struct dsi_phy_cfg *c
 	glbl_hstx_str_ctrl_0 = 0x88;
 
 #ifdef OPLUS_FEATURE_DISPLAY
+	if (oplus_enhance_mipi_strength) {
+		glbl_str_swi_cal_sel_ctrl = 0x01;
+		glbl_hstx_str_ctrl_0 = 0xFF;
+		if (g_oplus_vreg_ctrl_config) {
+			vreg_ctrl_0 = 0x47;
+		}
+	}
+	if (is_project(23867) || is_project(23851) || is_project(23868) || is_project(23869)) {
+		glbl_hstx_str_ctrl_0 = 0xEE;
+	}
 	if (display != NULL && display->panel != NULL) {
 		if ((oplus_enhance_mipi_strength) && (!strcmp(display->panel->name, "AE055 P 3 A0026 dsc video mode panel"))) {
 			glbl_hstx_str_ctrl_0 = 0xCC;

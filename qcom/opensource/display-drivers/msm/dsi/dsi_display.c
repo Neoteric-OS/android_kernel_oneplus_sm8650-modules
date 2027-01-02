@@ -68,6 +68,7 @@ extern bool g_oplus_send_fps_code;
 
 #define MAX_NAME_SIZE	64
 #define MAX_TE_RECHECKS 5
+#define DOZE_DISABLE_TIME_US 50000
 
 #define DSI_CLOCK_BITRATE_RADIX 10
 #define MAX_TE_SOURCE_ID  2
@@ -1200,6 +1201,16 @@ int dsi_display_check_status(struct drm_connector *connector, void *display,
 	/* Prevent another ESD check,when ESD recovery is underway */
 	if (atomic_read(&panel->esd_recovery_pending))
 		goto release_panel_lock;
+
+#ifdef OPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT
+	if (panel->oplus_panel.dozedisable_esdcheck_delay) {
+		s64 time_gap = ktime_to_us(ktime_sub(ktime_get(), oplus_get_doze_disable_time()));
+		if (time_gap > 0 && time_gap <= DOZE_DISABLE_TIME_US) {
+			DSI_WARN("[ESD] Panel exiting doze, skip esd check!\n");
+			goto release_panel_lock;
+		}
+	}
+#endif /* OPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT */
 
 	status_mode = panel->esd_config.status_mode;
 

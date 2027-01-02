@@ -294,6 +294,7 @@ int oplus_ofp_aod_off_hbm_on_delay_check(void *sde_encoder_phys);
 int oplus_ofp_aod_off_backlight_recovery(void *sde_encoder_virt);
 int oplus_ofp_ultra_low_power_aod_update(void *sde_encoder_virt);
 bool oplus_ofp_get_aod_state(void);
+ktime_t oplus_get_doze_disable_time(void);
 void oplus_ofp_video_mode_refresh_flag_update(void *dsi_display_mode);
 int oplus_panel_parse_video_mode_aod_brightness_config(struct dsi_panel *panel);
 

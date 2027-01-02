@@ -210,6 +210,7 @@ struct oplus_panel {
 	bool pinctrl_enabled;
 	bool enhance_mipi_strength;
 	bool oplus_vreg_ctrl_flag;
+	bool dozedisable_esdcheck_delay;
 	/* add for all wait te demand */
 	u32 wait_te_config;
 	bool change_voltage_before_panel_bl_0;

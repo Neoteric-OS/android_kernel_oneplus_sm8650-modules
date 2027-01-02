@@ -359,7 +359,9 @@ int oplus_panel_parse_pwm_config(struct dsi_panel *panel)
 				panel->oplus_panel.pwm_params.pwm_mode1_states_count = 2;
 				panel->oplus_panel.pwm_params.pwm_mode1_cmd_replace_map[0][0] = DSI_CMD_SET_NOLP;
 				panel->oplus_panel.pwm_params.pwm_mode1_cmd_replace_map[1][0] = DSI_CMD_AOD_OFF_PWM_MODE1;
-				panel->oplus_panel.pwm_params.pwm_mode1_cmd_replace_map_count = 1;
+				panel->oplus_panel.pwm_params.pwm_mode1_cmd_replace_map[0][1] = DSI_CMD_AOD_OFF_COMPENSATION;
+				panel->oplus_panel.pwm_params.pwm_mode1_cmd_replace_map[1][1] = DSI_CMD_AOD_OFF_COMPENSATION_PWM_MODE1;
+				panel->oplus_panel.pwm_params.pwm_mode1_cmd_replace_map_count = 2;
 				panel->oplus_panel.pwm_params.pwm_mode_count = 2;
 			}
 			if (onepulse && extend) {
@@ -368,7 +370,9 @@ int oplus_panel_parse_pwm_config(struct dsi_panel *panel)
 				panel->oplus_panel.pwm_params.pwm_mode2_states_count = 1;
 				panel->oplus_panel.pwm_params.pwm_mode2_cmd_replace_map[0][0] = DSI_CMD_SET_NOLP;
 				panel->oplus_panel.pwm_params.pwm_mode2_cmd_replace_map[1][0] = DSI_CMD_AOD_OFF_PWM_MODE2;
-				panel->oplus_panel.pwm_params.pwm_mode2_cmd_replace_map_count = 1;
+				panel->oplus_panel.pwm_params.pwm_mode2_cmd_replace_map[0][1] = DSI_CMD_AOD_OFF_COMPENSATION;
+				panel->oplus_panel.pwm_params.pwm_mode2_cmd_replace_map[1][1] = DSI_CMD_AOD_OFF_COMPENSATION_PWM_MODE2;
+				panel->oplus_panel.pwm_params.pwm_mode2_cmd_replace_map_count = 2;
 				panel->oplus_panel.pwm_params.pwm_mode_count = 3;
 			}
 

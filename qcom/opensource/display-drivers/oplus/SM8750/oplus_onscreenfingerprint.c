@@ -3281,6 +3281,19 @@ void oplus_ofp_wait_sometime_before_aod_off_handle(void *dsi_display)
 	return;
 }
 
+/* get aod off timestamp */
+ktime_t oplus_get_doze_disable_time(void)
+{
+	struct oplus_ofp_params *p_oplus_ofp_params = oplus_ofp_get_params(oplus_ofp_display_id);
+
+	if (!p_oplus_ofp_params) {
+		OFP_ERR("Invalid params\n");
+		return 0;
+	}
+
+	return p_oplus_ofp_params->aod_off_cmd_timestamp;
+}
+
 /* aod off handle */
 int oplus_ofp_aod_off_handle(void *dsi_display)
 {
