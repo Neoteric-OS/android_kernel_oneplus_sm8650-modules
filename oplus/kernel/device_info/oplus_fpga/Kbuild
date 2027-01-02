@@ -1,0 +1,10 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/device_info/oplus_fpga/fpga_notify/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/dft/Module.symvers
+# END INLINE_6_12_GLUE
+
+ccflags-y += -I$(abspath $(src)) -I$(abspath $(src))/fpga_monitor -I$(abspath $(src))/fpga_notify
+obj-m += oplus_bsp_fpga_monitor.o
+oplus_bsp_fpga_monitor-y := fpga_monitor/fpga_exception.o fpga_monitor/fpga_mid.o fpga_monitor/fpga_monitor.o fpga_monitor/fpga_proc.o

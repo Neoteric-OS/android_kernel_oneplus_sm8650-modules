@@ -2778,17 +2778,15 @@ static int pogo_keyboard_start_up_init(void)
     pogo_keyboard_client->pogo_keyboard_status |= KEYBOARD_LCD_ON_STATUS;
     kb_info("pogo_keyboard_status:0x%02x\n", pogo_keyboard_client->pogo_keyboard_status);
     atomic_set(&pogo_keyboard_client->vcc_on, 0);
-    hrtimer_init(&pogo_keyboard_client->plug_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+    hrtimer_setup(&pogo_keyboard_client->plug_timer, keyboard_core_heartbeat_hrtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
     pogo_keyboard_client->plug_timer.function = keyboard_core_plug_hrtimer;
 
     hrtimer_init(&pogo_keyboard_client->heartbeat_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-    pogo_keyboard_client->heartbeat_timer.function = keyboard_core_heartbeat_hrtimer;
 
-    hrtimer_init(&pogo_keyboard_client->poweroff_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+    hrtimer_setup(&pogo_keyboard_client->poweroff_timer, keyboard_core_plugin_check_hrtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
     pogo_keyboard_client->poweroff_timer.function = keyboard_core_poweroff_hrtimer;
 
     hrtimer_init(&pogo_keyboard_client->plugin_check_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-    pogo_keyboard_client->plugin_check_timer.function = keyboard_core_plugin_check_hrtimer;
 
     return 0;
 }

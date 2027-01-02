@@ -1,0 +1,37 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/dft/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/device_info/device_info/Module.symvers
+# END INLINE_6_12_GLUE
+
+obj-m += oplus_bsp_tri_key.o
+oplus_bsp_tri_key-y := oplus_tri_key.o \
+	tri_key_exception.o \
+	tri_key_healthinfo.o \
+	tri_key_common_api.o
+CFLAGS_oplus_tri_key.o += -I$(abspath $(src)) -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_tri_key_exception.o += -I$(abspath $(src)) -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_tri_key_healthinfo.o += -I$(abspath $(src)) -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_tri_key_common_api.o += -I$(abspath $(src)) -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+
+obj-m += oplus_bsp_mxm_up.o
+oplus_bsp_mxm_up-y := hall_ic/hall_mxm1120_up.o
+CFLAGS_hall_ic/hall_mxm1120_up.o += -I$(abspath $(src))
+
+obj-m += oplus_bsp_mxm_down.o
+oplus_bsp_mxm_down-y := hall_ic/hall_mxm1120_down.o
+CFLAGS_hall_ic/hall_mxm1120_down.o += -I$(abspath $(src))
+
+obj-m += oplus_bsp_ist_up.o
+oplus_bsp_ist_up-y := ist_hall_ic/hall_ist8801_up.o
+CFLAGS_ist_hall_ic/hall_ist8801_up.o += -I$(abspath $(src))
+
+obj-m += oplus_bsp_ist_down.o
+oplus_bsp_ist_down-y := ist_hall_ic/hall_ist8801_down.o
+CFLAGS_ist_hall_ic/hall_ist8801_down.o += -I$(abspath $(src))
+
+obj-m += oplus_ak09970.o
+oplus_ak09970-y := digital_hall_ic/oplus_ak09970.o
+CFLAGS_digital_hall_ic/oplus_ak09970.o += -I$(abspath $(src))
+

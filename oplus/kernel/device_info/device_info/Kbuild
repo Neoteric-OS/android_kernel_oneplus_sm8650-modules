@@ -1,0 +1,7 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+# END INLINE_6_12_GLUE
+
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+ccflags-y += -I$(abspath $(src)) -DCONFIG_OPLUS_FEATURE_OPROJECT_MODULE=1
+obj-m += device_info.o

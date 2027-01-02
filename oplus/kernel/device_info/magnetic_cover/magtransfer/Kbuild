@@ -1,0 +1,7 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../../..)/scripts/inline/common.mk
+# END INLINE_6_12_GLUE
+
+ccflags-y += -I$(abspath $(src))
+obj-m += oplus_magcvr_notify.o
+oplus_magcvr_notify-y := magcvr_notify.o
