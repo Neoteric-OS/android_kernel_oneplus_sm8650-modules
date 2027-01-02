@@ -760,7 +760,7 @@ static int battery_psy_get_prop(struct power_supply *psy,
 		else
 			rc = oplus_mms_get_item_data(chip->gauge_topic, GAUGE_ITEM_CURR,
 						     &data, (chip->wired_online || chip->wls_online));
-		pval->intval = data.intval;
+		pval->intval = data.intval * 1000;
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
 		pval->intval = 6500000;
