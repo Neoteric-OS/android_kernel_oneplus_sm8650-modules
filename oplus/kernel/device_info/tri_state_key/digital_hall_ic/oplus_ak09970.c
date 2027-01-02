@@ -1037,7 +1037,7 @@ int register_panel_notifier(struct extcon_dev_data *hall_dev, struct oplus_dhall
 {
 	int retry = 0;
 
-	for(retry = 0; retry < MAX_RETRY_PANEL; retry++) {
+	for(retry = 0; retry < 1; retry++) {
 		switch (panel_id) {
 		case PRIMARY_PANEL:
 			hall_dev->active_panel = trikey_dev_get_panel(chip->client->dev.of_node, PRIMARY_PANEL);
@@ -1054,10 +1054,9 @@ int register_panel_notifier(struct extcon_dev_data *hall_dev, struct oplus_dhall
 			TRI_KEY_ERR("Success to get panel for panelID[%d]\n", panel_id);
 			break;
 		}
-		msleep(500);
 	}
 
-	if (retry == MAX_RETRY_PANEL) {
+	if (!hall_dev->active_panel) {
 		TRI_KEY_ERR("ts check panel dt failed\n");
 		if (hall_dev) {
 			kfree(hall_dev);
