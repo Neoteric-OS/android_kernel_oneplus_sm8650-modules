@@ -1,0 +1,8 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+# END INLINE_6_12_GLUE
+
+ccflags-y += -I$(abspath $(src)) -I$(abspath $(src)/..)
+obj-m += oplus_bsp_tp_custom.o
+oplus_bsp_tp_custom-y := touch.o

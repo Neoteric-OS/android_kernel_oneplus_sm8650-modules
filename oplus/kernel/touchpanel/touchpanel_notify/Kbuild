@@ -1,0 +1,7 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+# END INLINE_6_12_GLUE
+
+ccflags-y += -I$(abspath $(src))
+obj-m += oplus_bsp_tp_notify.o
+oplus_bsp_tp_notify-y := touchpanel_event_notify.o
