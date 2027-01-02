@@ -613,8 +613,9 @@ int sde_smmu_probe(struct platform_device *pdev)
 	dma_set_max_seg_size(dev, DMA_BIT_MASK(32));
 	dma_set_seg_boundary(dev, (unsigned long)DMA_BIT_MASK(64));
 
-	iommu_set_fault_handler(sde_smmu->rot_domain,
-			sde_smmu_fault_handler, (void *)sde_smmu);
+	if (sde_smmu->rot_domain->cookie_type == IOMMU_COOKIE_NONE)
+		iommu_set_fault_handler(sde_smmu->rot_domain,
+				sde_smmu_fault_handler, (void *)sde_smmu);
 
 	sde_smmu_enable_power(sde_smmu, false);
 
