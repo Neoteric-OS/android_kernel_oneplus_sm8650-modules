@@ -5,7 +5,6 @@
  */
 
 #include <linux/module.h>
-#include <linux/vmalloc.h>
 #include <linux/crc32.h>
 #include <media/cam_sensor.h>
 
@@ -14,12 +13,12 @@
 #include "cam_debug_util.h"
 #include "cam_common_util.h"
 #include "cam_packet_util.h"
-#include "cam_mem_mgr_api.h"
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-#include <cam_kevent_fb_custom.h>
-#include "oplus_cam_eeprom.h"
-#include "oplus_cam_insensor_eeprom.h"
+#include "oplus_cam_eeprom_core.h"
+#include "oplus_cam_kevent_fb.h"
+#include "oplus_cam_insensor_eeprom_dev.h"
 #endif
+#include "cam_mem_mgr_api.h"
 
 #define MAX_READ_SIZE  0x7FFFF
 
@@ -124,15 +123,15 @@ static int cam_eeprom_read_memory(struct cam_eeprom_ctrl_t *e_ctrl,
 
 		if (emap[j].mem.valid_size) {
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-			if ((eb_info->eeprom_name != NULL) && (!strcmp(eb_info->eeprom_name, "sc820cs_erhaifront"))) {
+			if ((eb_info->eeprom_name != NULL) && (!strcmp(eb_info->eeprom_name, "sc820cs_caihong"))) {
 				rc = oplus_cam_eeprom_sc820cs(e_ctrl, memptr);
 				if (rc){
-					CAM_ERR(CAM_EEPROM, "erhaifront sc820cs otp read failed");
+					CAM_ERR(CAM_EEPROM, "caihong sc820cs otp read failed");
 				} else {
-					CAM_INFO(CAM_EEPROM, "erhaifront sc820cs otp read success");
+					CAM_INFO(CAM_EEPROM, "caihong sc820cs otp read success");
 				}
 			} else {
-				oplus_cam_eeprom(e_ctrl);
+			oplus_cam_eeprom(e_ctrl);
 #endif
 			rc = camera_io_dev_read_seq(&e_ctrl->io_master_info,
 				emap[j].mem.addr, memptr,
@@ -182,15 +181,15 @@ static int cam_eeprom_read_memory(struct cam_eeprom_ctrl_t *e_ctrl,
 			}
 		}
 	}
-	return rc;
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
+	return rc;
 error_handle:
 	if (e_ctrl->actuator_ois_eeprom_merge_flag)
 	{
 		mutex_unlock(e_ctrl->actuator_ois_eeprom_merge_mutex);
 	}
-	return rc;
 #endif
+	return rc;
 }
 
 /**
@@ -452,7 +451,6 @@ static int32_t cam_eeprom_update_slaveInfo(struct cam_eeprom_ctrl_t *e_ctrl,
 	cmd_i2c_info = (struct cam_cmd_i2c_info *)cmd_buf;
 	soc_private->i2c_info.slave_addr = cmd_i2c_info->slave_addr;
 	soc_private->i2c_info.i2c_freq_mode = cmd_i2c_info->i2c_freq_mode;
-
 	rc = cam_eeprom_update_i2c_info(e_ctrl,
 		&soc_private->i2c_info);
 	CAM_DBG(CAM_EEPROM, "Slave addr: 0x%x Freq Mode: %d",
@@ -1344,9 +1342,7 @@ static int32_t cam_eeprom_pkt_parse(struct cam_eeprom_ctrl_t *e_ctrl, void *arg)
 				CAM_WARN(CAM_EEPROM, "failed to get calibration data rc %d", rc);
 
 			vfree(e_ctrl->cal_data.mapdata);
-			e_ctrl->cal_data.mapdata = NULL;
 			vfree(e_ctrl->cal_data.map);
-			e_ctrl->cal_data.map = NULL;
 			e_ctrl->cal_data.num_data = 0;
 			e_ctrl->cal_data.num_map = 0;
 			CAM_DBG(CAM_EEPROM,
@@ -1399,9 +1395,7 @@ static int32_t cam_eeprom_pkt_parse(struct cam_eeprom_ctrl_t *e_ctrl, void *arg)
 		rc = cam_eeprom_power_down(e_ctrl);
 		e_ctrl->cam_eeprom_state = CAM_EEPROM_ACQUIRE;
 		vfree(e_ctrl->cal_data.mapdata);
-		e_ctrl->cal_data.mapdata = NULL;
 		vfree(e_ctrl->cal_data.map);
-		e_ctrl->cal_data.map = NULL;
 		CAM_MEM_FREE(power_info->power_setting);
 		CAM_MEM_FREE(power_info->power_down_setting);
 		power_info->power_setting = NULL;
@@ -1477,14 +1471,12 @@ power_down:
 	cam_eeprom_power_down(e_ctrl);
 memdata_free:
 	vfree(e_ctrl->cal_data.mapdata);
-	e_ctrl->cal_data.mapdata = NULL;
 error:
 	CAM_MEM_FREE(power_info->power_setting);
 	CAM_MEM_FREE(power_info->power_down_setting);
 	power_info->power_setting = NULL;
 	power_info->power_down_setting = NULL;
 	vfree(e_ctrl->cal_data.map);
-	e_ctrl->cal_data.map = NULL;
 	e_ctrl->cal_data.num_data = 0;
 	e_ctrl->cal_data.num_map = 0;
 	e_ctrl->cam_eeprom_state = CAM_EEPROM_ACQUIRE;
@@ -1542,6 +1534,10 @@ int32_t cam_eeprom_driver_cmd(struct cam_eeprom_ctrl_t *e_ctrl, void *arg)
 	int                            rc = 0;
 	struct cam_eeprom_query_cap_t  eeprom_cap = {0};
 	struct cam_control            *cmd = (struct cam_control *)arg;
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	int eeprom_cci = 8;
+	char fb_payload[PAYLOAD_LENGTH] = {0};
+#endif
 
 	if (!e_ctrl || !cmd) {
 		CAM_ERR(CAM_EEPROM, "Invalid Arguments");
@@ -1555,6 +1551,15 @@ int32_t cam_eeprom_driver_cmd(struct cam_eeprom_ctrl_t *e_ctrl, void *arg)
 	}
 
 	mutex_lock(&(e_ctrl->eeprom_mutex));
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	rc = cam_eeprom_driver_cmd_oem(e_ctrl,arg);
+	if (rc) {
+		CAM_ERR(CAM_EEPROM, "Failed in check eeprom data");
+		eeprom_cci = (e_ctrl->cci_i2c_master << 1)|(e_ctrl->cci_num);
+		KEVENT_FB_EEPRPOM_WR_FAILED(fb_payload, "camera eeprom write failed", eeprom_cci);
+		goto release_mutex;
+	}
+#endif
 	switch (cmd->op_code) {
 	case CAM_QUERY_CAP:
 		eeprom_cap.slot_info = e_ctrl->soc_info.index;

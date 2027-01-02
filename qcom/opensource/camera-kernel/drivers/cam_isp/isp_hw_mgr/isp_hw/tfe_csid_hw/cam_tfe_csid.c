@@ -27,14 +27,9 @@ static const struct of_device_id cam_tfe_csid_dt_match[] = {
 
 MODULE_DEVICE_TABLE(of, cam_tfe_csid_dt_match);
 
-static void cam_tfe_csid_remove_void(struct platform_device *pdev)
-{
-	cam_tfe_csid_remove(pdev);
-}
-
 struct platform_driver cam_tfe_csid_driver = {
 	.probe = cam_tfe_csid_probe,
-	.remove = cam_tfe_csid_remove_void,
+	.remove = cam_tfe_csid_remove,
 	.driver = {
 		.name = CAM_TFE_CSID_DRV_NAME,
 		.of_match_table = cam_tfe_csid_dt_match,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024, Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include "cam_sensor_dev.h"
@@ -13,10 +13,8 @@
 #include "cam_mem_mgr_api.h"
 
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-#include "cam_compat.h"
-static bool gProbe_done;
+#include "oplus_cam_sensor_core.h"
 #endif
-
 static struct cam_sensor_i3c_sensor_data {
 	struct cam_sensor_ctrl_t                  *s_ctrl;
 	struct completion                          probe_complete;
@@ -77,6 +75,21 @@ static long cam_sensor_subdev_ioctl(struct v4l2_subdev *sd,
 					"Failed in Driver cmd: %d", rc);
 		}
 		break;
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	/* Add for AT camera test */
+	case VIDIOC_CAM_FTM_POWNER_DOWN:
+		rc = cam_ftm_power_down(s_ctrl);
+		break;
+	case VIDIOC_CAM_FTM_POWNER_UP:
+		rc = cam_ftm_power_up(s_ctrl);
+		break;
+	case VIDIOC_CAM_SENSOR_STATR:
+		rc = cam_sensor_start(s_ctrl, arg);
+		break;
+	case VIDIOC_CAM_SENSOR_STOP:
+		rc = cam_sensor_stop(s_ctrl);
+		break;
+#endif
 	case CAM_SD_SHUTDOWN:
 		if (!cam_req_mgr_is_shutdown()) {
 			CAM_ERR(CAM_CORE, "SD shouldn't come from user space");
@@ -99,7 +112,6 @@ static long cam_sensor_init_subdev_do_ioctl(struct v4l2_subdev *sd,
 {
 	struct cam_control cmd_data;
 	int32_t rc = 0;
-
 	if (copy_from_user(&cmd_data, (void __user *)arg,
 		sizeof(cmd_data))) {
 		CAM_ERR(CAM_SENSOR, "Failed to copy from user_ptr=%pK size=%zu",
@@ -133,20 +145,13 @@ static long cam_sensor_init_subdev_do_ioctl(struct v4l2_subdev *sd,
 }
 
 #endif
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-struct v4l2_subdev_core_ops cam_sensor_subdev_core_ops = {
-#else
 static struct v4l2_subdev_core_ops cam_sensor_subdev_core_ops = {
-#endif
 	.ioctl = cam_sensor_subdev_ioctl,
 #ifdef CONFIG_COMPAT
 	.compat_ioctl32 = cam_sensor_init_subdev_do_ioctl,
 #endif
 	.s_power = cam_sensor_power,
 };
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(cam_sensor_subdev_core_ops);
-#endif
 
 static struct v4l2_subdev_ops cam_sensor_subdev_ops = {
 	.core = &cam_sensor_subdev_core_ops,
@@ -374,6 +379,7 @@ static int cam_sensor_i2c_component_bind(struct device *dev,
 		goto free_qup;
 	}
 
+
 	rc = cam_sensor_init_subdev_params(s_ctrl);
 	if (rc)
 		goto free_qup;
@@ -386,12 +392,20 @@ static int cam_sensor_i2c_component_bind(struct device *dev,
 		goto unreg_subdev;
 	}
 
+	s_ctrl->per_frame_fsync =
+		CAM_MEM_ZALLOC(sizeof(struct cam_sensor_fsync_slot) *
+		MAX_PER_FRAME_ARRAY, GFP_KERNEL);
+	if (s_ctrl->per_frame_fsync == NULL) {
+		rc = -ENOMEM;
+		goto free_perframe;
+	}
+
 	s_ctrl->i2c_data.frame_skip =
 		CAM_MEM_ZALLOC(sizeof(struct i2c_settings_array) *
 		MAX_PER_FRAME_ARRAY, GFP_KERNEL);
 	if (s_ctrl->i2c_data.frame_skip == NULL) {
 		rc = -ENOMEM;
-		goto free_perframe;
+		goto free_fsync;
 	}
 
 	s_ctrl->i2c_data.deferred_frame_update =
@@ -422,7 +436,6 @@ static int cam_sensor_i2c_component_bind(struct device *dev,
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.lsc_settings.list_head));
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.qsc_settings.list_head));
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.awbotp_settings.list_head));
-	INIT_LIST_HEAD(&(s_ctrl->i2c_data.spc_settings.list_head));
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.pdc_settings.list_head));
 	mutex_init(&(s_ctrl->sensor_power_state_mutex));
 	mutex_init(&(s_ctrl->sensor_initsetting_mutex));
@@ -430,6 +443,7 @@ static int cam_sensor_i2c_component_bind(struct device *dev,
 	s_ctrl->sensor_initsetting_state = CAM_SENSOR_SETTING_WRITE_INVALID;
 	s_ctrl->sensor_qsc_setting.qscsetting_state = CAM_SENSOR_SETTING_WRITE_INVALID;
 #endif
+	INIT_LIST_HEAD(&(s_ctrl->i2c_data.immediate_settings.list_head));
 
 	for (i = 0; i < MAX_PER_FRAME_ARRAY; i++) {
 		INIT_LIST_HEAD(&(s_ctrl->i2c_data.deferred_frame_update[i].list_head));
@@ -450,6 +464,7 @@ static int cam_sensor_i2c_component_bind(struct device *dev,
 	s_ctrl->bridge_intf.ops.flush_req = cam_sensor_flush_request;
 	s_ctrl->bridge_intf.ops.process_evt = cam_sensor_process_evt;
 	s_ctrl->bridge_intf.ops.dump_req = cam_sensor_dump_request;
+	s_ctrl->bridge_intf.ops.external_trigger = cam_sensor_external_trigger;
 
 	s_ctrl->sensordata->power_info.dev = soc_info->dev;
 	CAM_GET_TIMESTAMP(ts_end);
@@ -463,6 +478,8 @@ free_deferred_frame_update:
 	CAM_MEM_FREE(s_ctrl->i2c_data.deferred_frame_update);
 free_frame_skip:
 	CAM_MEM_FREE(s_ctrl->i2c_data.frame_skip);
+free_fsync:
+	CAM_MEM_FREE(s_ctrl->per_frame_fsync);
 free_perframe:
 	CAM_MEM_FREE(s_ctrl->i2c_data.per_frame);
 unreg_subdev:
@@ -500,6 +517,7 @@ static void cam_sensor_i2c_component_unbind(struct device *dev,
 	cam_unregister_subdev(&(s_ctrl->v4l2_dev_str));
 
 	CAM_MEM_FREE(s_ctrl->i2c_data.deferred_frame_update);
+	CAM_MEM_FREE(s_ctrl->per_frame_fsync);
 	CAM_MEM_FREE(s_ctrl->i2c_data.per_frame);
 	CAM_MEM_FREE(s_ctrl->i2c_data.frame_skip);
 	CAM_MEM_FREE(s_ctrl->i2c_data.bubble_update);
@@ -589,6 +607,9 @@ static int cam_sensor_component_bind(struct device *dev,
 	struct platform_device *pdev = to_platform_device(dev);
 	struct timespec64 ts_start, ts_end;
 	long microsec = 0;
+	struct device_node *endpoint, *remote;
+	struct device_node *deser_node;
+	u32 csiphy_sd_index;
 
 	CAM_GET_TIMESTAMP(ts_start);
 	i3c_i2c_target = of_property_read_bool(pdev->dev.of_node, "i3c-i2c-target");
@@ -627,6 +648,37 @@ static int cam_sensor_component_bind(struct device *dev,
 	/* Fill platform device id*/
 	pdev->id = soc_info->index;
 
+	if (of_graph_is_present(s_ctrl->of_node)) {
+		endpoint = of_graph_get_next_endpoint(s_ctrl->of_node, NULL);
+		if (!endpoint) {
+			CAM_DBG(CAM_SENSOR, "No local endpoint found");
+		} else {
+			remote = of_graph_get_remote_port(endpoint);
+			if (!remote) {
+				CAM_ERR(CAM_SENSOR, "No remote endpoint found");
+				of_node_put(endpoint);
+			}
+
+			deser_node = of_get_parent(remote);
+			if (!deser_node) {
+				CAM_ERR(CAM_SENSOR, "No deserializer node found");
+				of_node_put(remote);
+				of_node_put(endpoint);
+			}
+
+			rc = of_property_read_u32(deser_node, "csiphy-sd-index", &csiphy_sd_index);
+			if (rc) {
+				CAM_ERR(CAM_SENSOR, "Failed to read csiphy-sd-index");
+			} else {
+				CAM_DBG(CAM_SENSOR, "Deserializer csiphy-sd-index: %u", csiphy_sd_index);
+			}
+		}
+	} else {
+		CAM_DBG(CAM_SENSOR, "No graph connections present");
+
+	}
+
+
 	rc = cam_sensor_init_subdev_params(s_ctrl);
 	if (rc)
 		goto free_s_ctrl;
@@ -639,12 +691,20 @@ static int cam_sensor_component_bind(struct device *dev,
 		goto unreg_subdev;
 	}
 
+	s_ctrl->per_frame_fsync =
+		CAM_MEM_ZALLOC(sizeof(struct cam_sensor_fsync_slot) *
+		MAX_PER_FRAME_ARRAY, GFP_KERNEL);
+	if (s_ctrl->per_frame_fsync == NULL) {
+		rc = -ENOMEM;
+		goto free_perframe;
+	}
+
 	s_ctrl->i2c_data.frame_skip =
 		CAM_MEM_ZALLOC(sizeof(struct i2c_settings_array) *
 		MAX_PER_FRAME_ARRAY, GFP_KERNEL);
 	if (s_ctrl->i2c_data.frame_skip == NULL) {
 		rc = -ENOMEM;
-		goto free_perframe;
+		goto free_fsync;
 	}
 
 	s_ctrl->i2c_data.deferred_frame_update =
@@ -670,19 +730,19 @@ static int cam_sensor_component_bind(struct device *dev,
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.reg_bank_unlock_settings.list_head));
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.reg_bank_lock_settings.list_head));
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.read_settings.list_head));
-
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.resolution_settings.list_head));
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.lsc_settings.list_head));
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.qsc_settings.list_head));
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.awbotp_settings.list_head));
-	INIT_LIST_HEAD(&(s_ctrl->i2c_data.spc_settings.list_head));
 	INIT_LIST_HEAD(&(s_ctrl->i2c_data.pdc_settings.list_head));
 	mutex_init(&(s_ctrl->sensor_power_state_mutex));
 	mutex_init(&(s_ctrl->sensor_initsetting_mutex));
 	s_ctrl->sensor_power_state = CAM_SENSOR_POWER_OFF;
 	s_ctrl->sensor_initsetting_state = CAM_SENSOR_SETTING_WRITE_INVALID;
+	s_ctrl->sensor_qsc_setting.qscsetting_state = CAM_SENSOR_SETTING_WRITE_INVALID;
 #endif
+	INIT_LIST_HEAD(&(s_ctrl->i2c_data.immediate_settings.list_head));
 
 	for (i = 0; i < MAX_PER_FRAME_ARRAY; i++) {
 		INIT_LIST_HEAD(&(s_ctrl->i2c_data.deferred_frame_update[i].list_head));
@@ -703,11 +763,12 @@ static int cam_sensor_component_bind(struct device *dev,
 	s_ctrl->bridge_intf.ops.flush_req = cam_sensor_flush_request;
 	s_ctrl->bridge_intf.ops.process_evt = cam_sensor_process_evt;
 	s_ctrl->bridge_intf.ops.dump_req = cam_sensor_dump_request;
+	s_ctrl->bridge_intf.ops.external_trigger = cam_sensor_external_trigger;
 
 	s_ctrl->sensordata->power_info.dev = &pdev->dev;
 	platform_set_drvdata(pdev, s_ctrl);
 	s_ctrl->sensor_state = CAM_SENSOR_INIT;
-	CAM_DBG(CAM_SENSOR, "Component bound successfully for %s", pdev->name);
+	CAM_INFO(CAM_SENSOR, "Component bound successfully for %s", pdev->name);
 
 	g_i3c_sensor_data[soc_info->index].s_ctrl = s_ctrl;
 	init_completion(&g_i3c_sensor_data[soc_info->index].probe_complete);
@@ -721,6 +782,8 @@ free_deferred_frame_update:
 	CAM_MEM_FREE(s_ctrl->i2c_data.deferred_frame_update);
 free_frame_skip:
 	CAM_MEM_FREE(s_ctrl->i2c_data.frame_skip);
+free_fsync:
+	CAM_MEM_FREE(s_ctrl->per_frame_fsync);
 free_perframe:
 	CAM_MEM_FREE(s_ctrl->i2c_data.per_frame);
 unreg_subdev:
@@ -765,6 +828,7 @@ static void cam_sensor_component_unbind(struct device *dev,
 	}
 
 	CAM_MEM_FREE(s_ctrl->i2c_data.deferred_frame_update);
+	CAM_MEM_FREE(s_ctrl->per_frame_fsync);
 	CAM_MEM_FREE(s_ctrl->i2c_data.per_frame);
 	CAM_MEM_FREE(s_ctrl->i2c_data.frame_skip);
 	CAM_MEM_FREE(s_ctrl->i2c_data.bubble_update);
@@ -778,14 +842,16 @@ const static struct component_ops cam_sensor_component_ops = {
 	.unbind = cam_sensor_component_unbind,
 };
 
-static int cam_sensor_platform_remove(struct platform_device *pdev)
+static void cam_sensor_platform_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_sensor_component_ops);
-	return 0;
+	return;
 }
 
 static const struct of_device_id cam_sensor_driver_dt_match[] = {
 	{.compatible = "qcom,cam-sensor"},
+	{.compatible = "qcom,cam-hotplug-sensor"},
+        {.compatible = "qcom,cam-gmsl-sensor"},
 	{}
 };
 MODULE_DEVICE_TABLE(of, cam_sensor_driver_dt_match);
@@ -800,16 +866,7 @@ static int32_t cam_sensor_driver_platform_probe(
 	if (rc)
 		CAM_ERR(CAM_SENSOR, "failed to add component rc: %d", rc);
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-		gProbe_done = true;
-#endif
-
 	return rc;
-}
-
-static void cam_sensor_platform_remove_void(struct platform_device *pdev)
-{
-	cam_sensor_platform_remove(pdev);
 }
 
 struct platform_driver cam_sensor_platform_driver = {
@@ -820,7 +877,7 @@ struct platform_driver cam_sensor_platform_driver = {
 		.of_match_table = cam_sensor_driver_dt_match,
 		.suppress_bind_attrs = true,
 	},
-	.remove = cam_sensor_platform_remove_void,
+	.remove = cam_sensor_platform_remove,
 };
 
 static const struct of_device_id cam_sensor_i2c_driver_dt_match[] = {
@@ -866,11 +923,6 @@ int cam_sensor_driver_init(void)
 	struct device_node                      *dev;
 	int num_entries = 0;
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-		void *drv_ptr = NULL;
-		gProbe_done = false;
-#endif
-
 	rc = platform_driver_register(&cam_sensor_platform_driver);
 	if (rc < 0) {
 		CAM_ERR(CAM_SENSOR, "platform_driver_register Failed: rc = %d", rc);
@@ -915,14 +967,6 @@ i3c_register_err:
 	i2c_del_driver(&cam_sensor_i2c_driver);
 i2c_register_err:
 	platform_driver_unregister(&cam_sensor_platform_driver);
-
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-		if (gProbe_done == false) {
-			CAM_ERR(CAM_SENSOR, "%s deferred probe", cam_sensor_platform_driver.driver.name);
-			drv_ptr = (void*)&(cam_sensor_platform_driver.driver);
-			dev_defer_supplier_debug(drv_ptr);
-		}
-#endif
 
 	return rc;
 }

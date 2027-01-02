@@ -11,11 +11,14 @@
 #include "cam_trace.h"
 #include "cam_common_util.h"
 #include "cam_packet_util.h"
-#include "cam_mem_mgr_api.h"
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-#include <cam_kevent_fb_custom.h>
-#include "oplus_cam_actuator.h"
+#include "oplus_cam_actuator_core.h"
+#include "oplus_cam_actuator_dev.h"
+#include "oplus_cam_kevent_fb.h"
+
+static bool fb_payload_flag = FALSE;
 #endif
+#include "cam_mem_mgr_api.h"
 
 int32_t cam_actuator_construct_default_power_setting(
 	struct cam_sensor_power_ctrl_t *power_info)
@@ -56,11 +59,7 @@ free_power_settings:
 	return rc;
 }
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-int32_t cam_actuator_power_up(struct cam_actuator_ctrl_t *a_ctrl)
-#else
 static int32_t cam_actuator_power_up(struct cam_actuator_ctrl_t *a_ctrl)
-#endif
 {
 	int rc = 0;
 	struct cam_hw_soc_info                 *soc_info = &a_ctrl->soc_info;
@@ -112,24 +111,6 @@ static int32_t cam_actuator_power_up(struct cam_actuator_ctrl_t *a_ctrl)
 
 	power_info->dev = soc_info->dev;
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	if (a_ctrl->actuator_parklens_thread) {
-		CAM_INFO(CAM_ACTUATOR, "actuator_update_pid_thread exist");
-		mutex_lock(&(a_ctrl->af_power_down_mutex));
-		if (a_ctrl->is_need_read_current && a_ctrl->af_power_down_thread_state == CAM_AF_POWER_DOWN_THREAD_RUNNING) {
-			a_ctrl->af_power_down_thread_state = CAM_AF_POWER_DOWN_THREAD_STOPPED;
-			CAM_INFO(CAM_ACTUATOR, "actuator:%s has power up, not need power up again", a_ctrl->actuator_name);
-			mutex_unlock(&(a_ctrl->af_power_down_mutex));
-			return rc;
-		}
-		mutex_unlock(&(a_ctrl->af_power_down_mutex));
-		a_ctrl->actuator_parklens_thread = NULL;
-		if ((power_info->power_setting == NULL) && (power_info->power_down_setting == NULL)) {
-			rc = oplus_cam_actuator_power_up(a_ctrl, power_info);
-		}
-	}
-#endif
-
 	if (a_ctrl->io_master_info.master_type == I3C_MASTER)
 		i3c_probe_completion = cam_actuator_get_i3c_completion(a_ctrl->soc_info.index);
 
@@ -146,7 +127,6 @@ static int32_t cam_actuator_power_up(struct cam_actuator_ctrl_t *a_ctrl)
 		goto cci_failure;
 	}
 
-
 	return rc;
 cci_failure:
 	if (cam_sensor_util_power_down(power_info, soc_info))
@@ -154,15 +134,8 @@ cci_failure:
 
 	return rc;
 }
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(cam_actuator_power_up);
-#endif
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-int32_t cam_actuator_power_down(struct cam_actuator_ctrl_t *a_ctrl)
-#else
 static int32_t cam_actuator_power_down(struct cam_actuator_ctrl_t *a_ctrl)
-#endif
 {
 	int32_t rc = 0;
 	struct cam_sensor_power_ctrl_t *power_info;
@@ -183,10 +156,37 @@ static int32_t cam_actuator_power_down(struct cam_actuator_ctrl_t *a_ctrl)
 		CAM_ERR(CAM_ACTUATOR, "failed: power_info %pK", power_info);
 		return -EINVAL;
 	}
+
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-	if (a_ctrl->is_need_read_current && a_ctrl->is_default_high_voltage && gpio_get_value_cansleep(a_ctrl->pull_gpio + GPIO_DYNAMIC_BASE) == 1) {
-		CAM_INFO(CAM_ACTUATOR, "actuator: %s power down, need pull down gpio:%d", a_ctrl->actuator_name, a_ctrl->pull_gpio);
-		gpio_set_value_cansleep(a_ctrl->pull_gpio + GPIO_DYNAMIC_BASE, 0);
+	if ((power_info->power_setting == NULL) &&
+		(power_info->power_down_setting == NULL)) {
+		CAM_INFO(CAM_ACTUATOR,"Using default power settings");
+		rc = oplus_cam_actuator_construct_default_power_setting(a_ctrl, power_info);
+		if (rc < 0) {
+			CAM_ERR(CAM_ACTUATOR,
+				"Construct default actuator power setting failed.");
+			return rc;
+		}
+
+		/* Parse and fill vreg params for power up settings */
+		rc = msm_camera_fill_vreg_params(
+			&a_ctrl->soc_info,
+			power_info->power_setting,
+			power_info->power_setting_size);
+		if (rc) {
+			CAM_ERR(CAM_ACTUATOR,
+				"failed to fill vreg params for power up rc:%d", rc);
+			return rc;
+		}
+		/* Parse and fill vreg params for power down settings*/
+		rc = msm_camera_fill_vreg_params(
+			&a_ctrl->soc_info,
+			power_info->power_down_setting,
+			power_info->power_down_setting_size);
+		if (rc) {
+			CAM_ERR(CAM_ACTUATOR,
+				"failed to fill vreg params power down rc:%d", rc);
+		}
 	}
 #endif
 	rc = cam_sensor_util_power_down(power_info, soc_info);
@@ -199,9 +199,6 @@ static int32_t cam_actuator_power_down(struct cam_actuator_ctrl_t *a_ctrl)
 
 	return rc;
 }
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(cam_actuator_power_down);
-#endif
 
 static int32_t cam_actuator_i2c_modes_util(
 	struct camera_io_master *io_master_info,
@@ -211,7 +208,7 @@ static int32_t cam_actuator_i2c_modes_util(
 	uint32_t i, size;
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 	int32_t retry_count;
-	int32_t MaxRetryCount = 5;
+	int32_t MaxRetryCount = 10;
 #endif
 
 	if (i2c_list->op_code == CAM_SENSOR_I2C_WRITE_RANDOM) {
@@ -224,7 +221,7 @@ static int32_t cam_actuator_i2c_modes_util(
 				for (retry_count = 0; retry_count < MaxRetryCount; retry_count++)
 				{
 					rc = camera_io_dev_write(io_master_info,&(i2c_list->i2c_settings));
-					if(rc >= 0)
+					if(rc>=0)
 					{
 						CAM_ERR(CAM_ACTUATOR, "retry write I2C settings success");
 						return rc;
@@ -303,18 +300,8 @@ int32_t cam_actuator_slaveInfo_pkt_parser(struct cam_actuator_ctrl_t *a_ctrl,
 	if (a_ctrl->io_master_info.master_type == CCI_MASTER) {
 		a_ctrl->io_master_info.cci_client->cci_i2c_master =
 			a_ctrl->cci_i2c_master;
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-		if(a_ctrl->soc_info.i2c_freq_mode != 0xFF){
-			a_ctrl->io_master_info.cci_client->i2c_freq_mode = a_ctrl->soc_info.i2c_freq_mode;
-			CAM_INFO(CAM_ACTUATOR, "iic-freq-mode override as %d ",a_ctrl->io_master_info.cci_client->i2c_freq_mode);
-		}
-		else{
-			a_ctrl->io_master_info.cci_client->i2c_freq_mode = i2c_info->i2c_freq_mode;
-		}
-#else
 		a_ctrl->io_master_info.cci_client->i2c_freq_mode =
 			i2c_info->i2c_freq_mode;
-#endif
 		a_ctrl->io_master_info.cci_client->sid =
 			i2c_info->slave_addr >> 1;
 		CAM_DBG(CAM_ACTUATOR, "Slave addr: 0x%x Freq Mode: %d",
@@ -332,51 +319,16 @@ int32_t cam_actuator_slaveInfo_pkt_parser(struct cam_actuator_ctrl_t *a_ctrl,
 	return rc;
 }
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-int oplus_cam_actuator_reactive_setting_apply(struct cam_actuator_ctrl_t *a_ctrl)
-{
-	int rc = 0;
-
-	if (!(a_ctrl->reactive_ctrl_support)) {
-		CAM_ERR(CAM_ACTUATOR,
-			"Reactive actuator not config!");
-		return -EPERM;
-	}
-
-	rc = camera_io_dev_write(
-		&(a_ctrl->io_master_info),
-		&(a_ctrl->reactive_setting));
-
-	CAM_DBG(CAM_ACTUATOR,
-		"Reactive setting[addr data delay]:[0x%x(%d) 0x%x(%d) %d]",
-		a_ctrl->reactive_setting.reg_setting->reg_addr,
-		a_ctrl->reactive_setting.addr_type,
-		a_ctrl->reactive_setting.reg_setting->reg_data,
-		a_ctrl->reactive_setting.data_type,
-		a_ctrl->reactive_setting.reg_setting->delay);
-
-	if (rc < 0) {
-		CAM_ERR(CAM_ACTUATOR,
-			"Reactive actuator failed! rc %d",
-			rc);
-	} else {
-		CAM_INFO(CAM_ACTUATOR,
-			"Reactive actuator success. rc %d",
-			rc);
-	}
-
-	return rc;
-}
-#endif
-
 int32_t cam_actuator_apply_settings(struct cam_actuator_ctrl_t *a_ctrl,
 	struct i2c_settings_array *i2c_set)
 {
 	struct i2c_settings_list *i2c_list;
 	int32_t rc = 0;
+
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 	int af_cci = 8;
 	char fb_payload[PAYLOAD_LENGTH] = {0};
+	af_cci = (a_ctrl->cci_i2c_master << 1)|(a_ctrl->cci_num);
 #endif
 
 	if (a_ctrl == NULL || i2c_set == NULL) {
@@ -388,22 +340,6 @@ int32_t cam_actuator_apply_settings(struct cam_actuator_ctrl_t *a_ctrl,
 		CAM_ERR(CAM_ACTUATOR, " Invalid settings");
 		return -EINVAL;
 	}
-
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	if (a_ctrl->is_need_read_current) {
-                if (a_ctrl->is_default_high_voltage) {
-			if (gpio_get_value_cansleep(a_ctrl->pull_gpio + GPIO_DYNAMIC_BASE) == 1) {
-				CAM_INFO(CAM_ACTUATOR, "actuator: %s update code, need pull down gpio:%d", a_ctrl->actuator_name, a_ctrl->pull_gpio);
-				gpio_set_value_cansleep(a_ctrl->pull_gpio + GPIO_DYNAMIC_BASE, 0);
-			}
-		} else {
-			if (gpio_get_value_cansleep(a_ctrl->pull_gpio + GPIO_DYNAMIC_BASE) == 0) {
-				CAM_INFO(CAM_ACTUATOR, "actuator: %s update code, need pull up gpio:%d", a_ctrl->actuator_name, a_ctrl->pull_gpio);
-				gpio_set_value_cansleep(a_ctrl->pull_gpio + GPIO_DYNAMIC_BASE, 1);
-			}
-		}
-	}
-#endif
 
 	list_for_each_entry(i2c_list,
 		&(i2c_set->list_head), list) {
@@ -418,24 +354,32 @@ int32_t cam_actuator_apply_settings(struct cam_actuator_ctrl_t *a_ctrl,
 			if (-ETIMEDOUT == rc)
 			{
 				//Set Notify Rfi Reduced power
-				CAM_ERR(CAM_ACTUATOR,"notify RFI to reduce Frequency");
+				CAM_ERR(CAM_ACTUATOR,"notify RFI to reduce Frequency and report iic error to fb");
 				oplus_cam_actuator_SetNotifyRfiService(a_ctrl, i2c_set);
 
 				//report iic error to fb
-				af_cci = (a_ctrl->cci_i2c_master << 1)|(a_ctrl->cci_num);
-				KEVENT_FB_ACTUATOR_IIC_FAILED(fb_payload, "actuator iic control error",af_cci);
+				if(FALSE == fb_payload_flag)
+				{
+					KEVENT_FB_ACTUATOR_IIC_FAILED(fb_payload, "actuator iic control error",af_cci);
+					fb_payload_flag = TRUE;
+				}
+				return rc;
 			}
+
 			oplus_cam_actuator_reactive_setting_apply(a_ctrl);
 #endif
 		} else {
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+			if(fb_payload_flag == TRUE && af_cci == 0){
+				fb_payload_flag = FALSE;
+			}
+#endif
 			CAM_DBG(CAM_ACTUATOR,
 				"Success:request ID: %d",
 				i2c_set->request_id);
 		}
 	}
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	rc = oplus_cam_actuator_ignore_init_error(a_ctrl,rc);
-#endif
+
 	return rc;
 }
 
@@ -732,16 +676,10 @@ int32_t cam_actuator_i2c_pkt_parse(struct cam_actuator_ctrl_t *a_ctrl,
 			case CAMERA_SENSOR_CMD_TYPE_PWR_DOWN:
 				CAM_DBG(CAM_ACTUATOR,
 					"Received power settings buffer");
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-				mutex_lock(&(a_ctrl->actuator_power_mutex));
-#endif
 				rc = cam_sensor_update_power_settings(
 					cmd_buf,
 					total_cmd_buf_in_bytes,
 					power_info, remain_len);
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-				mutex_unlock(&(a_ctrl->actuator_power_mutex));
-#endif
 				if (rc) {
 					CAM_ERR(CAM_ACTUATOR,
 					"Failed:parse power settings: %d",
@@ -1000,43 +938,23 @@ void cam_actuator_shutdown(struct cam_actuator_ctrl_t *a_ctrl)
 	struct cam_sensor_power_ctrl_t *power_info =
 		&soc_private->power_info;
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	if (a_ctrl->actuator_parklens_thread) {
-		CAM_INFO(CAM_ACTUATOR, "actuator_parklens_thread exist");
-		wait_for_completion_timeout(
-			&(a_ctrl->actuator_parklens_thread_completion),
-			msecs_to_jiffies(1000));
-	}
-
-	if (a_ctrl->is_af_parklens != 0) {
-		if (NULL != a_ctrl->parklens_power_info.power_setting) {
-			CAM_MEM_FREE(a_ctrl->parklens_power_info.power_setting);
-			a_ctrl->parklens_power_info.power_setting = NULL;
-			a_ctrl->parklens_power_info.power_setting_size = 0;
-		}
-		if (NULL != a_ctrl->parklens_power_info.power_down_setting) {
-			CAM_MEM_FREE(a_ctrl->parklens_power_info.power_down_setting);
-			a_ctrl->parklens_power_info.power_down_setting = NULL;
-			a_ctrl->parklens_power_info.power_down_setting_size = 0;
-		}
-	}
-#endif
-
 	if (a_ctrl->cam_act_state == CAM_ACTUATOR_INIT)
 		return;
 
 	if (a_ctrl->cam_act_state >= CAM_ACTUATOR_CONFIG) {
-// #ifdef OPLUS_FEATURE_CAMERA_COMMON
-// 		if(a_ctrl->is_af_parklens == 0) {
-// 			rc = cam_actuator_power_down(a_ctrl);
-// 			if (rc < 0)
-// 				CAM_ERR(CAM_ACTUATOR, "Actuator Power down failed");
-// 		}
-// #else
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+		if(a_ctrl->is_af_parklens != 0) {
+			oplus_cam_actuator_parklens_power_down(a_ctrl);
+		} else {
+			rc = cam_actuator_power_down(a_ctrl);
+			if (rc < 0)
+				CAM_ERR(CAM_ACTUATOR, "Actuator Power down failed");
+		}
+#else
 		rc = cam_actuator_power_down(a_ctrl);
 		if (rc < 0)
 			CAM_ERR(CAM_ACTUATOR, "Actuator Power down failed");
-// #endif
+#endif
 		a_ctrl->cam_act_state = CAM_ACTUATOR_ACQUIRE;
 	}
 
@@ -1048,22 +966,18 @@ void cam_actuator_shutdown(struct cam_actuator_ctrl_t *a_ctrl)
 		a_ctrl->bridge_intf.link_hdl = -1;
 		a_ctrl->bridge_intf.session_hdl = -1;
 	}
+
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-	if(a_ctrl->is_af_parklens == 0) {
-		CAM_MEM_FREE(power_info->power_setting);
-		CAM_MEM_FREE(power_info->power_down_setting);
-		power_info->power_setting = NULL;
-		power_info->power_down_setting = NULL;
-		power_info->power_setting_size = 0;
-		power_info->power_down_setting_size = 0;
-	}
-#else
+	if (a_ctrl->is_af_parklens == 0) {
+#endif
 	CAM_MEM_FREE(power_info->power_setting);
 	CAM_MEM_FREE(power_info->power_down_setting);
 	power_info->power_setting = NULL;
 	power_info->power_down_setting = NULL;
 	power_info->power_setting_size = 0;
 	power_info->power_down_setting_size = 0;
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	}
 #endif
 	a_ctrl->last_flush_req = 0;
 
@@ -1168,7 +1082,9 @@ int32_t cam_actuator_driver_cmd(struct cam_actuator_ctrl_t *a_ctrl,
 
 		if (a_ctrl->cam_act_state == CAM_ACTUATOR_CONFIG) {
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-			if(a_ctrl->is_af_parklens == 0) {
+			if(a_ctrl->is_af_parklens != 0) {
+				oplus_cam_actuator_parklens_power_down(a_ctrl);
+			} else {
 				rc = cam_actuator_power_down(a_ctrl);
 				if (rc < 0) {
 					CAM_ERR(CAM_ACTUATOR,
@@ -1204,22 +1120,16 @@ int32_t cam_actuator_driver_cmd(struct cam_actuator_ctrl_t *a_ctrl,
 		a_ctrl->cam_act_state = CAM_ACTUATOR_INIT;
 		a_ctrl->last_flush_req = 0;
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-		if(a_ctrl->is_af_parklens == 0) {
-			CAM_MEM_FREE(power_info->power_setting);
-			CAM_MEM_FREE(power_info->power_down_setting);
-			power_info->power_setting = NULL;
-			power_info->power_down_setting = NULL;
-			power_info->power_setting_size = 0;
- 			power_info->power_down_setting_size = 0;
-		}
-#else
-
+		if (a_ctrl->is_af_parklens == 0) {
+#endif
 		CAM_MEM_FREE(power_info->power_setting);
 		CAM_MEM_FREE(power_info->power_down_setting);
 		power_info->power_setting = NULL;
 		power_info->power_down_setting = NULL;
 		power_info->power_down_setting_size = 0;
 		power_info->power_setting_size = 0;
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+		}
 #endif
 	}
 		break;
@@ -1286,7 +1196,12 @@ int32_t cam_actuator_driver_cmd(struct cam_actuator_ctrl_t *a_ctrl,
 			else
 				CAM_ERR(CAM_ACTUATOR,
 					"Failed in actuator Parsing");
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+			mutex_unlock(&(a_ctrl->actuator_mutex));
+			return rc;
+#else
 			goto release_mutex;
+#endif
 		}
 
 		if (a_ctrl->setting_apply_state ==

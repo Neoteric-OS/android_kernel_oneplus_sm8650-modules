@@ -7,11 +7,11 @@
 #include "cam_req_mgr_workq.h"
 #include "cam_debug_util.h"
 #include "cam_common_util.h"
-#include "cam_mem_mgr_api.h"
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 #include <linux/sched/types.h>
+/* struct sched_param already defined in linux/sched/types.h */
 #endif
-
+#include "cam_mem_mgr_api.h"
 
 #define WORKQ_ACQUIRE_LOCK(workq, flags) {\
 	if ((workq)->in_irq) \
@@ -38,7 +38,6 @@ static int cam_req_mgr_thread(void *data)
 
 	while(1)
 	{
-		 // trace_begin("cam_req_mgr_thread workq_name: %s",workq->workq_name);
 		set_current_state(TASK_INTERRUPTIBLE);
 		if (!kthread_should_stop()) {
 			cam_req_mgr_process_workq(&(workq->work));
@@ -48,7 +47,6 @@ static int cam_req_mgr_thread(void *data)
 		if (kthread_should_stop())
 			break;
 		cam_req_mgr_process_workq(&(workq->work));
-		// trace_end();
 	}
 
 	return 0;

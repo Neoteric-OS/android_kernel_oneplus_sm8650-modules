@@ -148,8 +148,12 @@ static int cam_isp_subdev_close_internal(struct v4l2_subdev *sd,
 		goto end;
 	}
 
-	if (g_isp_dev.open_cnt == 0)
-		cam_node_shutdown(node);
+	if(g_isp_dev.open_cnt != 0){
+		CAM_ERR(CAM_ISP, "g_isp_dev.open_cnt %d",g_isp_dev.open_cnt);
+		g_isp_dev.open_cnt = 0;
+	}
+
+	cam_node_shutdown(node);
 
 end:
 	mutex_unlock(&g_isp_dev.isp_mutex);
@@ -354,10 +358,10 @@ const static struct component_ops cam_isp_dev_component_ops = {
 	.unbind = cam_isp_dev_component_unbind,
 };
 
-static int cam_isp_dev_remove(struct platform_device *pdev)
+static void cam_isp_dev_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_isp_dev_component_ops);
-	return 0;
+	return;
 }
 
 static int cam_isp_dev_probe(struct platform_device *pdev)
@@ -372,14 +376,9 @@ static int cam_isp_dev_probe(struct platform_device *pdev)
 	return rc;
 }
 
-static void cam_isp_dev_remove_void(struct platform_device *pdev)
-{
-	cam_isp_dev_remove(pdev);
-}
-
 struct platform_driver isp_driver = {
 	.probe = cam_isp_dev_probe,
-	.remove = cam_isp_dev_remove_void,
+	.remove = cam_isp_dev_remove,
 	.driver = {
 		.name = "cam_isp",
 		.owner = THIS_MODULE,

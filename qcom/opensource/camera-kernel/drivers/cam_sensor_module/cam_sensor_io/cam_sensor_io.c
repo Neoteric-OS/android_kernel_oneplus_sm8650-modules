@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024, Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include "cam_sensor_io.h"
@@ -115,9 +115,6 @@ int32_t camera_io_dev_read(struct camera_io_master *io_master_info,
 
 	return -EINVAL;
 }
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(camera_io_dev_read);
-#endif
 
 int32_t camera_io_dev_read_seq(struct camera_io_master *io_master_info,
 	uint32_t addr, uint8_t *data,
@@ -150,17 +147,10 @@ int32_t camera_io_dev_read_seq(struct camera_io_master *io_master_info,
 
 	return -EINVAL;
 }
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(camera_io_dev_read_seq);
-#endif
 
 int32_t camera_io_dev_write(struct camera_io_master *io_master_info,
 	struct cam_sensor_i2c_reg_setting *write_setting)
 {
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	//char trace[64] = {0};
-	int32_t ret = 0;
-#endif
 	if (!write_setting || !io_master_info) {
 		CAM_ERR(CAM_SENSOR_IO,
 			"Input parameters not valid ws: %pK ioinfo: %pK",
@@ -172,26 +162,7 @@ int32_t camera_io_dev_write(struct camera_io_master *io_master_info,
 		CAM_ERR(CAM_SENSOR_IO, "Invalid Register Settings");
 		return -EINVAL;
 	}
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	switch (io_master_info->master_type) {
-	case CCI_MASTER:
-		//trace_begin("KMD %d_%d_0x%x CCI Write[%u]", io_master_info->cci_client->cci_device, io_master_info->cci_client->cci_i2c_master, io_master_info->cci_client->sid*2, write_setting->size);
-		ret = cam_cci_i2c_write_table(io_master_info, write_setting);
-		//trace_end();
-		return ret;
-	case I2C_MASTER:
-		//trace_begin("KMD 0x%x I2C Write[%u]", io_master_info->client->addr, write_setting->size);
-		ret = cam_qup_i2c_write_table(io_master_info, write_setting);
-		//trace_end();
-		return ret;
-	case SPI_MASTER:
-		return cam_spi_write_table(io_master_info, write_setting);
-	case I3C_MASTER:
-		return cam_qup_i3c_write_table(io_master_info, write_setting);
-	default:
-		CAM_ERR(CAM_SENSOR, "Invalid Master Type:%d", io_master_info->master_type);
-	}
-#else
+
 	switch (io_master_info->master_type) {
 	case CCI_MASTER:
 		return cam_cci_i2c_write_table(io_master_info, write_setting);
@@ -204,19 +175,102 @@ int32_t camera_io_dev_write(struct camera_io_master *io_master_info,
 	default:
 		CAM_ERR(CAM_SENSOR_IO, "Invalid Master Type:%d", io_master_info->master_type);
 	}
-#endif
+
 	return -EINVAL;
 }
+
+int32_t camera_io_dev_read_append_write(
+	struct camera_io_master *io_master_info,
+	struct cam_sensor_i2c_reg_setting *write_setting)
+{
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(camera_io_dev_write);
+	char trace[64] = {0};
+	int32_t ret = 0;
 #endif
+
+	if (!write_setting || !io_master_info) {
+		CAM_ERR(CAM_SENSOR,
+			"Input parameters not valid ws: %pK ioinfo: %pK",
+			write_setting, io_master_info);
+		return -EINVAL;
+	}
+
+	if (!write_setting->reg_setting) {
+		CAM_ERR(CAM_SENSOR, "Invalid Register Settings");
+		return -EINVAL;
+	}
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	switch (io_master_info->master_type) {
+	case CCI_MASTER:
+		snprintf(trace, sizeof(trace), "KMD %d_%d_0x%x CCI Write", io_master_info->cci_client->cci_device, io_master_info->cci_client->cci_i2c_master, io_master_info->cci_client->sid*2);
+		trace_int(trace, write_setting->size);
+		ret = cam_cci_i2c_write_table(io_master_info, write_setting);
+		trace_int(trace, 0);
+		return ret;
+	case I2C_MASTER:
+		snprintf(trace, sizeof(trace), "KMD 0x%x I2C Write", io_master_info->qup_client->i2c_client->addr);
+		trace_int(trace, write_setting->size);
+		ret = cam_qup_i2c_write_table(io_master_info, write_setting);
+		trace_int(trace, 0);
+		return ret;
+	case SPI_MASTER:
+		return cam_spi_write_table(io_master_info, write_setting);
+	case I3C_MASTER:
+		return cam_qup_i3c_write_table(io_master_info, write_setting);
+	default:
+		CAM_ERR(CAM_SENSOR, "Invalid Master Type:%d", io_master_info->master_type);
+	}
+#else
+	switch (io_master_info->master_type) {
+	case CCI_MASTER:
+		return cam_cci_i2c_read_append_write(io_master_info, write_setting);
+	case I2C_MASTER:
+		return cam_qup_i2c_read_append_write(io_master_info->qup_client->i2c_client,
+			write_setting);
+	case SPI_MASTER:
+	case I3C_MASTER:
+		CAM_ERR(CAM_SENSOR, "Read append write only supported in CCI Master");
+		break;
+	default:
+		CAM_ERR(CAM_SENSOR, "Invalid Master Type:%d", io_master_info->master_type);
+	}
+#endif
+
+	return -EINVAL;
+}
+
+int32_t camera_io_dev_sequential_xfer(struct camera_io_master *io_master_info,
+	struct cam_cmd_i2c_sequential_xfer *seq_xfer)
+{
+	if (!seq_xfer || !io_master_info) {
+		CAM_ERR(CAM_SENSOR,
+			"Input parameters not valid ws: %pK ioinfo: %pK",
+			seq_xfer, io_master_info);
+		return -EINVAL;
+	}
+
+	switch (io_master_info->master_type) {
+	case CCI_MASTER:
+		return cam_cci_i2c_sequential_xfer(io_master_info, seq_xfer);
+	case I2C_MASTER:
+	case SPI_MASTER:
+	case I3C_MASTER:
+		CAM_ERR(CAM_SENSOR, "Sequential Lock/Unlock only supported in CCI Master");
+		break;
+	default:
+		CAM_ERR(CAM_SENSOR, "Invalid Master Type:%d", io_master_info->master_type);
+	}
+
+	return -EINVAL;
+
+}
 
 int32_t camera_io_dev_write_continuous(struct camera_io_master *io_master_info,
 	struct cam_sensor_i2c_reg_setting *write_setting,
 	uint8_t cam_sensor_i2c_write_flag)
 {
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-	//char trace[64] = {0};
+	char trace[64] = {0};
 	int32_t ret = 0;
 #endif
 	if (!write_setting || !io_master_info) {
@@ -233,16 +287,18 @@ int32_t camera_io_dev_write_continuous(struct camera_io_master *io_master_info,
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 	switch (io_master_info->master_type) {
 	case CCI_MASTER:
-		//trace_begin("KMD %d_%d_0x%x Continuous CCI Write[%u]", io_master_info->cci_client->cci_device, io_master_info->cci_client->cci_i2c_master, io_master_info->cci_client->sid*2, write_setting->size);
+		snprintf(trace, sizeof(trace), "KMD %d_%d_0x%x Continuous CCI Write", io_master_info->cci_client->cci_device, io_master_info->cci_client->cci_i2c_master, io_master_info->cci_client->sid*2);
+		trace_int(trace, write_setting->size);
 		ret = cam_cci_i2c_write_continuous_table(io_master_info,
 			write_setting, cam_sensor_i2c_write_flag);
-		//trace_end();
+		trace_int(trace, 0);
 		return ret;
 	case I2C_MASTER:
-		//trace_begin("KMD 0x%x Continuous I2C Write", io_master_info->client->addr, write_setting->size);
+		snprintf(trace, sizeof(trace), "KMD 0x%x Continuous I2C Write", io_master_info->qup_client->i2c_client->addr);
+		trace_int(trace, write_setting->size);
 		ret = cam_qup_i2c_write_continuous_table(io_master_info,
 			write_setting, cam_sensor_i2c_write_flag);
-		//trace_end();
+		trace_int(trace, 0);
 		return ret;
 	case SPI_MASTER:
 		return cam_spi_write_table(io_master_info, write_setting);
@@ -269,11 +325,9 @@ int32_t camera_io_dev_write_continuous(struct camera_io_master *io_master_info,
 		CAM_ERR(CAM_SENSOR_IO, "Invalid Master Type:%d", io_master_info->master_type);
 	}
 #endif
+
 	return -EINVAL;
 }
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(camera_io_dev_write_continuous);
-#endif
 
 int32_t camera_io_init(struct camera_io_master *io_master_info)
 {
@@ -288,7 +342,7 @@ int32_t camera_io_init(struct camera_io_master *io_master_info)
 	case CCI_MASTER:
 		io_master_info->cci_client->cci_subdev = cam_cci_get_subdev(
 						io_master_info->cci_client->cci_device);
-		return cam_sensor_cci_i2c_util(io_master_info->cci_client, MSM_CCI_INIT);
+		return cam_sensor_cci_i2c_util(io_master_info, MSM_CCI_INIT);
 	case I3C_MASTER:
 		if ((io_master_info->qup_client != NULL) &&
 			(io_master_info->qup_client->i3c_client != NULL)) {
@@ -338,7 +392,7 @@ int32_t camera_io_init(struct camera_io_master *io_master_info)
 			(io_master_info->qup_client->pm_ctrl_client_enable)) {
 			CAM_DBG(CAM_SENSOR_IO, "%s:%d: %s: I2C_MASTER: Calling get_sync",
 				__func__, __LINE__, io_master_info->sensor_name);
-			rc = pm_runtime_get_sync(
+			rc = pm_runtime_resume_and_get(
 				io_master_info->qup_client->i2c_client->adapter->dev.parent);
 			if (rc < 0) {
 				CAM_ERR(CAM_SENSOR_IO, "Failed to get sync rc: %d", rc);
@@ -346,16 +400,14 @@ int32_t camera_io_init(struct camera_io_master *io_master_info)
 			}
 		}
 		return 0;
-	case SPI_MASTER: return 0;
+	case SPI_MASTER:
+			return 0;
 	default:
 		CAM_ERR(CAM_SENSOR_IO, "Invalid Master Type:%d", io_master_info->master_type);
 	}
 
 	return -EINVAL;
 }
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(camera_io_init);
-#endif
 
 int32_t camera_io_release(struct camera_io_master *io_master_info)
 {
@@ -368,7 +420,7 @@ int32_t camera_io_release(struct camera_io_master *io_master_info)
 
 	switch (io_master_info->master_type) {
 	case CCI_MASTER:
-		return cam_sensor_cci_i2c_util(io_master_info->cci_client, MSM_CCI_RELEASE);
+		return cam_sensor_cci_i2c_util(io_master_info, MSM_CCI_RELEASE);
 	case I3C_MASTER:
 		if ((io_master_info->qup_client != NULL) &&
 			(io_master_info->qup_client->i3c_client != NULL) &&
@@ -396,13 +448,76 @@ int32_t camera_io_release(struct camera_io_master *io_master_info)
 				io_master_info->qup_client->i2c_client->adapter->dev.parent);
 		}
 		return 0;
-	case SPI_MASTER: return 0;
+	case SPI_MASTER:
+			return 0;
 	default:
 		CAM_ERR(CAM_SENSOR_IO, "Invalid Master Type:%d", io_master_info->master_type);
 	}
 
 	return -EINVAL;
 }
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(camera_io_release);
-#endif
+
+int32_t camera_io_gpio_cfg(struct camera_io_master *io_master_info)
+{
+	int rc = 0;
+
+	CAM_DBG(CAM_SENSOR, "ENTER");
+	if (!io_master_info) {
+		CAM_ERR(CAM_SENSOR, "Invalid Args");
+		return -EINVAL;
+	}
+
+	switch (io_master_info->master_type) {
+	case CCI_MASTER:
+		rc = cam_sensor_cci_i2c_util(io_master_info, MSM_CCI_TIMER_FSYNC_ALL);
+		break;
+	case I2C_MASTER:
+	case I3C_MASTER:
+	case SPI_MASTER:
+	default:
+		CAM_ERR(CAM_SENSOR, "Invalid Master Type:%d", io_master_info->master_type);
+	}
+
+	CAM_DBG(CAM_SENSOR, "EXIT : rc:%d", rc);
+	return rc;
+}
+
+int32_t camera_io_gpio_halt(struct camera_io_master *io_master_info)
+{
+	if (!io_master_info) {
+		CAM_ERR(CAM_SENSOR, "Invalid Args");
+		return -EINVAL;
+	}
+
+	switch (io_master_info->master_type) {
+	case CCI_MASTER:
+		return cam_sensor_cci_i2c_util(io_master_info, MSM_CCI_GPIO_QUEUE_HALT);
+	case I2C_MASTER:
+	case I3C_MASTER:
+	case SPI_MASTER:
+	default:
+		CAM_ERR(CAM_SENSOR, "Invalid Master Type:%d", io_master_info->master_type);
+	}
+
+	return -EINVAL;
+}
+
+int32_t camera_io_gpio_start(struct camera_io_master *io_master_info)
+{
+	if (!io_master_info) {
+		CAM_ERR(CAM_SENSOR, "Invalid Args");
+		return -EINVAL;
+	}
+
+	switch (io_master_info->master_type) {
+	case CCI_MASTER:
+		return cam_sensor_cci_i2c_util(io_master_info, MSM_CCI_GPIO_QUEUE_START);
+	case I2C_MASTER:
+	case I3C_MASTER:
+	case SPI_MASTER:
+	default:
+		CAM_ERR(CAM_SENSOR, "Invalid Master Type:%d", io_master_info->master_type);
+	}
+
+	return -EINVAL;
+}

@@ -22,6 +22,10 @@
 #include <cam_subdev.h>
 #include "cam_soc_util.h"
 #include "cam_context.h"
+#include <linux/kfifo.h>
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+#include "oplus_cam_ois_dev.h"
+#endif
 
 #define DEFINE_MSM_MUTEX(mutexname) \
 	static struct mutex mutexname = __MUTEX_INITIALIZER(mutexname)
@@ -135,6 +139,13 @@ struct cam_ois_ctrl_t {
 	struct mutex *actuator_ois_eeprom_merge_mutex;
 	bool ois_read_thread_start_to_read;
 	struct task_struct *ois_read_thread;
+	struct mutex ois_hall_data_mutex;
+	struct mutex ois_poll_thread_mutex;
+	bool ois_poll_thread_exit;
+	enum cam_ois_control_cmd ois_poll_thread_control_cmd;
+	struct task_struct *ois_poll_thread;
+	struct kfifo ois_hall_data_fifo;
+	struct kfifo ois_hall_data_fifoV2;
 	bool isTeleOisUseMonitor;
 	bool pre_isTeleOisUseMonitor;
 #ifdef ENABLE_OIS_DELAY_POWER_DOWN
@@ -152,7 +163,6 @@ struct cam_ois_ctrl_t {
 	enum cam_ois_download_fw_state ois_download_fw_done;
 	enum cam_ois_close_state ois_fd_have_close_state;
 	int  cam_ois_download_fw_in_advance;
-	bool cam_ois_init_completed;
 #endif
 	struct cam_cmd_ois_fw_info fw_info;
 	struct i2c_settings_array i2c_fw_init_data[MAX_OIS_FW_COUNT];

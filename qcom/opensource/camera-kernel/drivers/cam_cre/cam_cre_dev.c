@@ -98,8 +98,12 @@ static int cam_cre_subdev_close_internal(struct v4l2_subdev *sd,
 		goto end;
 	}
 
-	if (g_cre_dev.open_cnt == 0)
-		cam_node_shutdown(node);
+	if(g_cre_dev.open_cnt != 0){
+		CAM_ERR(CAM_CRE, "g_cre_dev.open_cnt %d",g_cre_dev.open_cnt);
+		g_cre_dev.open_cnt = 0;
+	}
+
+	cam_node_shutdown(node);
 
 end:
 	mutex_unlock(&g_cre_dev.cre_lock);
@@ -225,10 +229,10 @@ const static struct component_ops cam_cre_subdev_component_ops = {
 	.unbind = cam_cre_subdev_component_unbind,
 };
 
-static int cam_cre_subdev_remove(struct platform_device *pdev)
+static void cam_cre_subdev_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_cre_subdev_component_ops);
-	return 0;
+	return;
 }
 
 static int cam_cre_subdev_probe(struct platform_device *pdev)
@@ -250,14 +254,9 @@ static const struct of_device_id cam_cre_subdev_dt_match[] = {
 };
 MODULE_DEVICE_TABLE(of, cam_cre_subdev_dt_match);
 
-static void cam_cre_subdev_remove_void(struct platform_device *pdev)
-{
-	cam_cre_subdev_remove(pdev);
-}
-
 struct platform_driver cam_cre_subdev_driver = {
 	.probe = cam_cre_subdev_probe,
-	.remove = cam_cre_subdev_remove_void,
+	.remove = cam_cre_subdev_remove,
 	.driver = {
 		.name = "cam_cre",
 		.of_match_table = cam_cre_subdev_dt_match,

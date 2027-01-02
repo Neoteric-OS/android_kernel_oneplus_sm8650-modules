@@ -11,6 +11,9 @@
 #include "cam_debug_util.h"
 #include "camera_main.h"
 #include "cam_compat.h"
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+#include "fw_download_interface.h"
+#endif
 #include "cam_mem_mgr_api.h"
 
 static struct cam_i3c_ois_data {
@@ -22,10 +25,6 @@ struct completion *cam_ois_get_i3c_completion(uint32_t index)
 {
 	return &g_i3c_ois_data[index].probe_complete;
 }
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(cam_ois_get_i3c_completion);
-#endif
-
 
 static int cam_ois_subdev_close_internal(struct v4l2_subdev *sd,
 	struct v4l2_subdev_fh *fh)
@@ -78,6 +77,11 @@ static long cam_ois_subdev_ioctl(struct v4l2_subdev *sd,
 		}
 		rc = cam_ois_subdev_close_internal(sd, NULL);
 		break;
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	case VIDIOC_CAM_SENSOR_STATR:
+		rc = cam_ois_download_start(o_ctrl);
+		break;
+#endif
 	default:
 		CAM_ERR(CAM_OIS, "Wrong IOCTL cmd: %u", cmd);
 		rc = -ENOIOCTLCMD;
@@ -103,18 +107,7 @@ static int32_t cam_ois_update_i2c_info(struct cam_ois_ctrl_t *o_ctrl,
 		cci_client->sid = (i2c_info->slave_addr) >> 1;
 		cci_client->retries = 3;
 		cci_client->id_map = 0;
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-		if(o_ctrl->soc_info.i2c_freq_mode != 0xFF){
-			cci_client->i2c_freq_mode = o_ctrl->soc_info.i2c_freq_mode;
-			CAM_INFO(CAM_OIS, "iic-freq-mode override as %d ",cci_client->i2c_freq_mode);
-		}
-		else{
-			CAM_INFO(CAM_OIS, "iic-freq-mode not found ");
-			cci_client->i2c_freq_mode = i2c_info->i2c_freq_mode;
-		}
-#else
 		cci_client->i2c_freq_mode = i2c_info->i2c_freq_mode;
-#endif
 	}
 
 	return 0;
@@ -164,30 +157,16 @@ static long cam_ois_init_subdev_do_ioctl(struct v4l2_subdev *sd,
 }
 #endif
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-struct v4l2_subdev_internal_ops cam_ois_internal_ops = {
-#else
 static const struct v4l2_subdev_internal_ops cam_ois_internal_ops = {
-#endif
 	.close = cam_ois_subdev_close,
 };
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(cam_ois_internal_ops);
-#endif
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-struct v4l2_subdev_core_ops cam_ois_subdev_core_ops = {
-#else
 static struct v4l2_subdev_core_ops cam_ois_subdev_core_ops = {
-#endif
 	.ioctl = cam_ois_subdev_ioctl,
 #ifdef CONFIG_COMPAT
 	.compat_ioctl32 = cam_ois_init_subdev_do_ioctl,
 #endif
 };
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(cam_ois_subdev_core_ops);
-#endif
 
 static struct v4l2_subdev_ops cam_ois_subdev_ops = {
 	.core = &cam_ois_subdev_core_ops,
@@ -455,6 +434,18 @@ static int cam_ois_component_bind(struct device *dev,
 	o_ctrl->soc_info.soc_private = soc_private;
 	soc_private->power_info.dev  = &pdev->dev;
 	mutex_init(&(o_ctrl->ois_mutex));
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	mutex_init(&(o_ctrl->ois_read_mutex));
+#ifdef ENABLE_OIS_DELAY_POWER_DOWN
+	o_ctrl->ois_power_down_thread_state = CAM_OIS_POWER_DOWN_THREAD_STOPPED;
+	o_ctrl->ois_power_state = CAM_OIS_POWER_OFF;
+	o_ctrl->ois_power_down_thread_exit = false;
+	mutex_init(&(o_ctrl->ois_power_down_mutex));
+	mutex_init(&(o_ctrl->do_ioctl_ois));
+	o_ctrl->ois_download_fw_done = CAM_OIS_FW_NOT_DOWNLOAD;
+	o_ctrl->ois_fd_have_close_state = CAM_OIS_IS_OPEN;
+#endif
+#endif
 	rc = cam_ois_driver_soc_init(o_ctrl);
 	if (rc) {
 		CAM_ERR(CAM_OIS, "failed: soc init rc %d", rc);
@@ -484,6 +475,21 @@ static int cam_ois_component_bind(struct device *dev,
 	cam_record_bind_latency(pdev->name, microsec);
 
 	CAM_DBG(CAM_OIS, "Component bound successfully");
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	mutex_init(&(o_ctrl->ois_hall_data_mutex));
+	mutex_init(&(o_ctrl->ois_poll_thread_mutex));
+
+	o_ctrl->ois_poll_thread_control_cmd = 0;
+	if (kfifo_alloc(&o_ctrl->ois_hall_data_fifo, SAMPLE_COUNT_IN_DRIVER*SAMPLE_SIZE_IN_DRIVER, GFP_KERNEL)) {
+		CAM_ERR(CAM_OIS, "failed to init ois_hall_data_fifo");
+	}
+
+	if (kfifo_alloc(&o_ctrl->ois_hall_data_fifoV2, SAMPLE_COUNT_IN_DRIVER*SAMPLE_SIZE_IN_DRIVER, GFP_KERNEL)) {
+		CAM_ERR(CAM_OIS, "failed to init ois_hall_data_fifoV2");
+	}
+	InitOISResource(o_ctrl);
+	o_ctrl->is_ois_thread_running = FALSE;
+#endif
 	return rc;
 unreg_subdev:
 	cam_unregister_subdev(&(o_ctrl->v4l2_dev_str));
@@ -556,10 +562,10 @@ static int32_t cam_ois_platform_driver_probe(
 	return rc;
 }
 
-static int cam_ois_platform_driver_remove(struct platform_device *pdev)
+static void cam_ois_platform_driver_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_ois_component_ops);
-	return 0;
+	return;
 }
 
 static const struct of_device_id cam_ois_dt_match[] = {
@@ -575,11 +581,6 @@ static const struct of_device_id cam_ois_i2c_dt_match[] = {
 MODULE_DEVICE_TABLE(of, cam_ois_dt_match);
 MODULE_DEVICE_TABLE(of, cam_ois_i2c_dt_match);
 
-static void cam_ois_platform_driver_remove_void(struct platform_device *pdev)
-{
-	cam_ois_platform_driver_remove(pdev);
-}
-
 struct platform_driver cam_ois_platform_driver = {
 	.driver = {
 		.name = "qcom,ois",
@@ -587,7 +588,7 @@ struct platform_driver cam_ois_platform_driver = {
 		.of_match_table = cam_ois_dt_match,
 	},
 	.probe = cam_ois_platform_driver_probe,
-	.remove = cam_ois_platform_driver_remove_void,
+	.remove = cam_ois_platform_driver_remove,
 };
 static const struct i2c_device_id cam_ois_i2c_id[] = {
 	{ OIS_DRIVER_I2C, (kernel_ulong_t)NULL},

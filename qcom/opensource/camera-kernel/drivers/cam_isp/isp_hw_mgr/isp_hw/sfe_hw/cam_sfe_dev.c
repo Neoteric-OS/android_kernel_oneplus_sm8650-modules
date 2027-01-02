@@ -247,10 +247,10 @@ int cam_sfe_probe(struct platform_device *pdev)
 	return rc;
 }
 
-int cam_sfe_remove(struct platform_device *pdev)
+void cam_sfe_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_sfe_component_ops);
-	return 0;
+	return;
 }
 
 int cam_sfe_hw_init(struct cam_isp_hw_intf_data **sfe_hw, uint32_t hw_idx)
@@ -285,14 +285,9 @@ static const struct of_device_id cam_sfe_dt_match[] = {
 };
 MODULE_DEVICE_TABLE(of, cam_sfe_dt_match);
 
-static void cam_sfe_remove_void(struct platform_device *pdev)
-{
-	cam_sfe_remove(pdev);
-}
-
 struct platform_driver cam_sfe_driver = {
 	.probe = cam_sfe_probe,
-	.remove = cam_sfe_remove_void,
+	.remove = cam_sfe_remove,
 	.driver = {
 		.name = "cam_sfe",
 		.owner = THIS_MODULE,

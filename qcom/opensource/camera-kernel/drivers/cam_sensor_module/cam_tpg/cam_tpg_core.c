@@ -560,8 +560,6 @@ static int cam_tpg_validate_cmd_descriptor(
 		break;
 	}
 	case TPG_CMD_TYPE_SETTINGS_CONFIG: {
-		struct tpg_settings_config_t *settings;
-
 		if (cmd_header->size != sizeof(struct tpg_settings_config_t)) {
 			CAM_ERR(CAM_TPG, "Got invalid settings config command recv: %d exp: %d",
 					cmd_header->size,
@@ -569,20 +567,6 @@ static int cam_tpg_validate_cmd_descriptor(
 			rc = -EINVAL;
 			goto end;
 		}
-
-		settings = (struct tpg_settings_config_t *)cmd_header;
-		if ((cmd_desc->offset + settings->settings_array_offset) >
-			(len_of_buff -
-			settings->settings_array_size * sizeof(struct tpg_reg_settings))) {
-			CAM_ERR(CAM_TPG,
-				"Got invalid setting config, cmd offset: %u, setting array offset: %u, num reg settings: %u, size of reg setting: %zu, len of buf: %zu",
-				cmd_desc->offset, settings->settings_array_offset,
-				settings->settings_array_size, sizeof(struct tpg_reg_settings),
-				len_of_buff);
-			rc = -EINVAL;
-			goto end;
-		}
-
 		CAM_INFO(CAM_TPG, "Got settings config command");
 		*cmd_type = TPG_CMD_TYPE_SETTINGS_CONFIG;
 		break;
@@ -592,6 +576,10 @@ static int cam_tpg_validate_cmd_descriptor(
 		rc = -EINVAL;
 		CAM_ERR(CAM_TPG, "invalid config command");
 		goto end;
+	}
+	if ((ssize_t)cmd_desc->offset > (len_of_buff - cmd_header->size)) {
+		CAM_ERR(CAM_TPG, "cmd header offset mismatch");
+		rc = -EINVAL;
 	}
 
 	*cmd_addr = (uintptr_t)cmd_header;

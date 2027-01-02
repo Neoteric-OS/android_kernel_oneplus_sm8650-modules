@@ -1,5 +1,4 @@
 load("//build/kernel/kleaf:kernel.bzl", "ddk_module")
-load("//msm-kernel:soc_modules.bzl", "soc_modules")
 load("//build/bazel_common_rules/dist:dist.bzl", "copy_to_dist_dir")
 load("//msm-kernel:target_variants.bzl", "get_all_variants")
 load(":project_defconfig.bzl", "get_project_defconfig")
@@ -8,6 +7,7 @@ def _define_module(target, variant):
     tv = "{}_{}".format(target, variant)
     deps = [
         ":camera_headers",
+        ":camera_banner",
         "//msm-kernel:all_headers",
     ]
 
@@ -26,23 +26,23 @@ def _define_module(target, variant):
 
     if target == "pineapple":
         deps.extend([
-            "//vendor/oplus/sm8750-modules/qcom/opensource/synx-kernel:synx_headers",
-            "//vendor/oplus/sm8750-modules/qcom/opensource/synx-kernel:{}_modules".format(tv),
-            "//vendor/oplus/sm8750-modules/qcom/opensource/securemsm-kernel:smcinvoke_kernel_headers",
-            "//vendor/oplus/sm8750-modules/qcom/opensource/securemsm-kernel:smmu_proxy_headers",
-            "//vendor/oplus/sm8750-modules/qcom/opensource/securemsm-kernel:{}_smcinvoke_dlkm".format(tv),
-            "//vendor/oplus/sm8750-modules/qcom/opensource/securemsm-kernel:{}_smmu_proxy_dlkm".format(tv),
-            "//vendor/oplus/sm8750-modules/qcom/opensource/mmrm-driver:{}_mmrm_driver".format(tv),
+            "//vendor/qcom/opensource/synx-kernel:synx_headers",
+            "//vendor/qcom/opensource/synx-kernel:{}_modules".format(tv),
+            "//vendor/qcom/opensource/securemsm-kernel:smcinvoke_kernel_headers",
+            "//vendor/qcom/opensource/securemsm-kernel:smmu_proxy_headers",
+            "//vendor/qcom/opensource/securemsm-kernel:{}_smcinvoke_dlkm".format(tv),
+            "//vendor/qcom/opensource/securemsm-kernel:{}_smmu_proxy_dlkm".format(tv),
+            "//vendor/qcom/opensource/mmrm-driver:{}_mmrm_driver".format(tv),
         ])
     if target == "sun":
         deps.extend([
-            "//vendor/oplus/sm8750-modules/qcom/opensource/synx-kernel:synx_headers",
-            "//vendor/oplus/sm8750-modules/qcom/opensource/synx-kernel:{}_modules".format(tv),
-            "//vendor/oplus/sm8750-modules/qcom/opensource/securemsm-kernel:smcinvoke_kernel_headers",
-            "//vendor/oplus/sm8750-modules/qcom/opensource/securemsm-kernel:smmu_proxy_headers",
-            "//vendor/oplus/sm8750-modules/qcom/opensource/securemsm-kernel:{}_smcinvoke_dlkm".format(tv),
-            "//vendor/oplus/sm8750-modules/qcom/opensource/securemsm-kernel:{}_smmu_proxy_dlkm".format(tv),
-            "//vendor/oplus/sm8750-modules/qcom/opensource/mmrm-driver:{}_mmrm_driver".format(tv),
+            "//vendor/qcom/opensource/synx-kernel:synx_headers",
+            "//vendor/qcom/opensource/synx-kernel:{}_modules".format(tv),
+            "//vendor/qcom/opensource/securemsm-kernel:smcinvoke_kernel_headers",
+            "//vendor/qcom/opensource/securemsm-kernel:smmu_proxy_headers",
+            "//vendor/qcom/opensource/securemsm-kernel:{}_smcinvoke_dlkm".format(tv),
+            "//vendor/qcom/opensource/securemsm-kernel:{}_smmu_proxy_dlkm".format(tv),
+            "//vendor/qcom/opensource/mmrm-driver:{}_mmrm_driver".format(tv),
         ])
     ddk_module(
         name = "{}_camera".format(tv),
@@ -59,6 +59,27 @@ def _define_module(target, variant):
             "drivers/cam_utils/cam_packet_util.c",
             "drivers/cam_utils/cam_debug_util.c",
             "drivers/cam_utils/cam_trace.c",
+            "drivers/oplus/cam_sensor_module/cam_actuator/oplus_cam_actuator_core.c",
+            "drivers/oplus/cam_sensor_module/cam_actuator/oplus_cam_actuator_dev.c",
+            "drivers/oplus/cam_sensor_module/cam_eeprom/oplus_cam_eeprom_core.c",
+            "drivers/oplus/cam_sensor_module/cam_eeprom/oplus_cam_eeprom_dev.c",
+            "drivers/oplus/cam_sensor_module/cam_eeprom/oplus_cam_eeprom_soc.c",
+            "drivers/oplus/cam_sensor_module/cam_eeprom/oplus_cam_insensor_eeprom_dev.c",
+            "drivers/oplus/cam_sensor_module/cam_ois/onsemi_fw/BU24721/bu24721_fw.c",
+            "drivers/oplus/cam_sensor_module/cam_ois/onsemi_fw/DW9786/dw9786_fw.c",
+            "drivers/oplus/cam_sensor_module/cam_ois/onsemi_fw/LC898129/PhoneUpdate.c",
+            "drivers/oplus/cam_sensor_module/cam_ois/onsemi_fw/SEM1217S/sem1217_fw.c",
+            "drivers/oplus/cam_sensor_module/cam_ois/onsemi_fw/fw_download_interface.c",
+            "drivers/oplus/cam_sensor_module/cam_ois/onsemi_fw/LC898124/DownloadCmd.c",
+            "drivers/oplus/cam_sensor_module/cam_ois/onsemi_fw/LC898128/PhoneUpdate128.c",
+            "drivers/oplus/cam_sensor_module/cam_ois/oplus_cam_ois_soc.c",
+            "drivers/oplus/cam_sensor_module/cam_sensor/oplus_cam_sensor_core.c",
+            "drivers/oplus/cam_sensor_module/cam_tof8801/tof8801_app0.c",
+            "drivers/oplus/cam_sensor_module/cam_tof8801/tof8801_bootloader.c",
+            "drivers/oplus/cam_sensor_module/cam_tof8801/tof8801_driver.c",
+            "drivers/oplus/cam_sensor_module/cam_tof8801/tof8801_pdrv.c",
+            "drivers/oplus/cam_sensor_module/cam_tof8801/tof_hex_interpreter.c",
+            "drivers/oplus/cam_sensor_module/cam_utils/oplus_cam_kevent_fb.c",
             "drivers/cam_utils/cam_common_util.c",
             "drivers/cam_utils/cam_compat.c",
             "drivers/cam_core/cam_context.c",
@@ -202,6 +223,7 @@ def _define_module(target, variant):
                     "drivers/cam_sensor_module/cam_ois/cam_ois_soc.c",
                     "drivers/cam_sensor_module/cam_sensor/cam_sensor_dev.c",
                     "drivers/cam_sensor_module/cam_sensor/cam_sensor_core.c",
+                    "drivers/cam_sensor_module/cam_sensor/cam_sensor_fsync.c",
                     "drivers/cam_sensor_module/cam_sensor/cam_sensor_soc.c",
                     "drivers/cam_sensor_module/cam_sensor_io/cam_sensor_io.c",
                     "drivers/cam_sensor_module/cam_sensor_io/cam_sensor_cci_i2c.c",
@@ -245,20 +267,10 @@ def _define_module(target, variant):
             "CONFIG_SPECTRA_VMRM": {
                 True: ["drivers/cam_vmrm/qrtr/cam_qrtr_comms.c"],
             },
-            "CONFIG_SPECTRA_OPLUS": {
-                True: [
-                    "drivers/oplus/cam_sensor_module/cam_module_utils/cam_kevent_fb_custom.c",
-                    "drivers/oplus/cam_sensor_module/cam_module_utils/cam_trace_custom.c",
-                    "drivers/oplus/cam_sensor_module/cam_link/oplus_cam_eeprom.c",
-                    "drivers/oplus/cam_sensor_module/cam_link/oplus_cam_sensor.c",
-                    "drivers/oplus/cam_sensor_module/cam_link/oplus_cam_ois.c",
-                    "drivers/oplus/cam_sensor_module/cam_link/oplus_cam_actuator.c",
-                    "drivers/oplus/cam_sensor_module/cam_link/oplus_cam_insensor_eeprom.c",
-                ],
-            },
         },
-        local_defines = ["OPLUS_FEATURE_CAMERA_COMMON", "FEATURE_ENABLE=1"],
-        deps = deps + soc_modules(["clk-qcom", "crm-v2", "leds-qti-flash", "llcc-qcom", "mdt_loader", "mem_buf_dev", "qcom-scm", "qcom_iommu_util", "qcom_rpmh", "qcom_va_minidump", "socinfo"]),
+        local_defines = ["OPLUS_FEATURE_CAMERA_COMMON"],
+        copts = ["-include", "$(location :camera_banner)", "-fstrict-flex-arrays=0"],
+        deps = deps,
         kconfig = "Kconfig",
         defconfig = "{}_defconfig_generated".format(tv),
         kernel_build = "//msm-kernel:{}".format(tv),

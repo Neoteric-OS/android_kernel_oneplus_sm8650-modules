@@ -128,8 +128,12 @@ static int cam_jpeg_subdev_close_internal(struct v4l2_subdev *sd,
 		goto end;
 	}
 
-	if (g_jpeg_dev.open_cnt == 0)
-		cam_node_shutdown(node);
+	if(g_jpeg_dev.open_cnt != 0){
+		CAM_ERR(CAM_JPEG, "g_jpeg_dev.open_cnt %d",g_jpeg_dev.open_cnt);
+		g_jpeg_dev.open_cnt = 0;
+	}
+
+	cam_node_shutdown(node);
 
 end:
 	mutex_unlock(&g_jpeg_dev.jpeg_mutex);
@@ -253,10 +257,10 @@ const static struct component_ops cam_jpeg_dev_component_ops = {
 	.unbind = cam_jpeg_dev_component_unbind,
 };
 
-static int cam_jpeg_dev_remove(struct platform_device *pdev)
+static void cam_jpeg_dev_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_jpeg_dev_component_ops);
-	return 0;
+	return;
 }
 
 static int cam_jpeg_dev_probe(struct platform_device *pdev)
@@ -272,14 +276,9 @@ static int cam_jpeg_dev_probe(struct platform_device *pdev)
 
 }
 
-static void cam_jpeg_dev_remove_void(struct platform_device *pdev)
-{
-	cam_jpeg_dev_remove(pdev);
-}
-
 struct platform_driver jpeg_driver = {
 	.probe = cam_jpeg_dev_probe,
-	.remove = cam_jpeg_dev_remove_void,
+	.remove = cam_jpeg_dev_remove,
 	.driver = {
 		.name = "cam_jpeg",
 		.owner = THIS_MODULE,

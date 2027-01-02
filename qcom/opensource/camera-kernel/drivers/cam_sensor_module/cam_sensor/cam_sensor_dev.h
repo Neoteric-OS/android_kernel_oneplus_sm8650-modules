@@ -16,6 +16,7 @@
 #include <linux/timer.h>
 #include <linux/kernel.h>
 #include <linux/platform_device.h>
+#include <linux/of_graph.h>
 #include <media/v4l2-event.h>
 #include <media/v4l2-ioctl.h>
 #include <media/v4l2-subdev.h>
@@ -25,6 +26,7 @@
 #include <cam_sensor_io.h>
 #include "cam_debug_util.h"
 #include "cam_context.h"
+#include "cam_sensor_fsync.h"
 
 #define NUM_MASTERS 2
 #define NUM_QUEUES 2
@@ -40,7 +42,18 @@ enum cam_sensor_state_t {
 	CAM_SENSOR_START,
 };
 
+/*add for sensor power up in advance*/
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
+enum cam_sensor_power_state {
+        CAM_SENSOR_POWER_OFF,
+        CAM_SENSOR_POWER_ON,
+};
+
+enum cam_sensor_setting_state {
+        CAM_SENSOR_SETTING_WRITE_INVALID,
+        CAM_SENSOR_SETTING_WRITE_SUCCESS,
+};
+
 struct cam_sensor_qsc_setting {
 	uint32_t                          qsc_reg_addr;
 	uint32_t                          eeprom_slave_addr;
@@ -53,13 +66,6 @@ struct cam_sensor_qsc_setting {
 };
 #endif
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-struct sensor_vsync_info {
-	uint32_t                          vsync_enable_reg_addr;
-	uint32_t                          vsync_enable;
-	uint32_t                          vsync_disable;
-};
-#endif
 /**
  * struct sensor_intf_params
  * @device_hdl: Device Handle
@@ -143,6 +149,17 @@ struct cam_sensor_dev_res_info {
  * @hw_no_ops: To determine whether HW operations need to be disabled
  * @read_buf_list: Sensor register read cmd buffer handle list
  * @read_buf_lock: Sensor register read cmd buffer mutex
+ * @fsync_blob_ready: Valid SYNC_INFO blob decoded for current trigger group;
+ *                    consumed once to set external_trigger then cleared
+ * @per_frame_fsync:  Per-request GPIO fsync slots; one cmd_buf per queue
+ *                    needed, indexed by req_id % MAX_PER_FRAME_ARRAY
+ * @csid_cid: CID that CSID programmed for the sensor's fsync VC/DT
+ * @csid_cid_vc: VC the csid_cid corresponds to
+ * @csid_cid_dt: DT the csid_cid corresponds to
+ * @csid_cid_valid: csid_cid holds a CID returned by ISP/CSID
+ * @sync_cfg: Last decoded SYNC_INFO blob, kept as the cache-reuse source for
+ *            apply when a request carries no fresh blob of its own
+ * @has_sync_cfg: sync_cfg holds a usable blob
  */
 struct cam_sensor_ctrl_t {
 	char                           device_name[CAM_CTX_DEV_NAME_MAX_LENGTH];
@@ -187,6 +204,14 @@ struct cam_sensor_ctrl_t {
 	bool                           hw_no_ops;
 	struct list_head               read_buf_list;
 	struct mutex                   read_buf_lock;
+	bool                           fsync_blob_ready;
+	struct cam_sensor_fsync_slot   *per_frame_fsync;
+	uint32_t                       csid_cid;
+	uint32_t                       csid_cid_vc;
+	uint32_t                       csid_cid_dt;
+	bool                           csid_cid_valid;
+	struct cci_sync_info           sync_cfg;
+	bool                           has_sync_cfg;
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 	int                            is_support_laser;
 	int                            pid;
@@ -197,17 +222,9 @@ struct cam_sensor_ctrl_t {
 	struct task_struct             *sensor_open_thread;
 	struct cam_sensor_i2c_reg_setting sensor_init_setting;
 	struct cam_sensor_qsc_setting  sensor_qsc_setting;
-	bool                           is_surpport_wr_continuous;
-	uint32_t                       sensor_setting_id;
-	bool                           cam_sensor_init_completed;
-	uint8_t                        cam_sensor_reg_otp[CAM_OEM_OTP_DATA_MAX_LENGTH];
-	uint32_t                       swremosaic_sensor_id;
-	uint32_t                       is_need_framedrop;
-	uint32_t                       streamon_num;
-	bool                           need_write_probe_register;
-	struct cam_sensor_i2c_reg_setting probe_reg_setting;
-	bool                           is_in_high_level;
-	struct sensor_vsync_info	   vsync_info;
+	int                            is_update_wide_to_sleep;
+	bool                           is_surpport_wr_burst;
+	int                            enable_tele_streamoff_delay;
 #endif
 };
 

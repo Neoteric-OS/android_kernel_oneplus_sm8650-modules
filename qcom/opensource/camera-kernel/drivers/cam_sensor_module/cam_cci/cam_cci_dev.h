@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2023, Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #ifndef _CAM_CCI_DEV_H_
@@ -20,6 +20,7 @@
 #include <linux/debugfs.h>
 #include <linux/platform_device.h>
 #include <linux/semaphore.h>
+#include <linux/wait.h>
 #include <media/cam_sensor.h>
 #include <media/v4l2-event.h>
 #include <media/v4l2-ioctl.h>
@@ -35,6 +36,12 @@
 #include "cam_req_mgr_workq.h"
 #include "cam_common_util.h"
 
+#define CCI_GPIO_Q0_MAX_WORD_COUNT 32
+#define CCI_GPIO_Q1_MAX_WORD_COUNT 16
+#define CCI_GPIO_Q2_MAX_WORD_COUNT 16
+
+#define CCI_MAX_GPIO_QUEUE_SIZE 32
+
 #define CCI_I2C_QUEUE_0_SIZE 128
 #define CCI_I2C_QUEUE_1_SIZE 32
 #define CCI_I2C_QUEUE_0_SIZE_V_1_2 64
@@ -42,9 +49,15 @@
 #define CYCLES_PER_MICRO_SEC_DEFAULT 4915
 #define CCI_MAX_DELAY 1000000
 
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+#define CCI_TIMEOUT msecs_to_jiffies(800)
+#else
 #define CCI_TIMEOUT msecs_to_jiffies(1500)
+#endif
+
 #define NUM_QUEUES 2
 
+#define CCI_GPIO_QUEUE_LOAD_ADDR(queue) CCI_GPIO_LOAD_ADDR + (0x100 * queue)
 #define MSM_CCI_WRITE_DATA_PAYLOAD_SIZE_11 11
 #define MSM_CCI_WRITE_DATA_PAYLOAD_SIZE_WORDS ((MSM_CCI_WRITE_DATA_PAYLOAD_SIZE_11 + 1) / 4)
 #define BURST_MIN_FREE_SIZE 8
@@ -61,7 +74,9 @@
 #define CCI_I2C_MAX_READ 35840
 #define CCI_I2C_MAX_WRITE 35840
 #endif
+
 #define CCI_ENABLE_THRESHOLD_IRQ 1
+
 #define CCI_I2C_MAX_BYTE_COUNT 65535
 
 #define CAMX_CCI_DEV_NAME "cam-cci-driver"
@@ -97,12 +112,26 @@ enum cam_cci_cmd_type {
 	MSM_CCI_GPIO_WRITE,
 	MSM_CCI_I2C_WRITE_SYNC,
 	MSM_CCI_I2C_WRITE_SYNC_BLOCK,
+	MSM_CCI_I2C_READ_APPEND_WRITE,
+	MSM_CCI_I2C_SEQUENTIAL_XFER_LOCK,
+	MSM_CCI_I2C_SEQUENTIAL_XFER_UNLOCK,
+	MSM_CCI_TIMER_FSYNC_ALL,
+	MSM_CCI_TIMER_FSYNC_INDEPENDENT,
+	MSM_CCI_GPIO_QUEUE_HALT,
+	MSM_CCI_GPIO_QUEUE_START,
 };
 
 enum cci_i2c_queue_t {
 	QUEUE_0,
 	QUEUE_1,
 	QUEUE_INVALID,
+};
+
+enum cci_gpio_queue {
+	GPIO_Q0 = 0,
+	GPIO_Q1,
+	GPIO_Q2,
+	GPIO_Q_MAX,
 };
 
 struct cam_cci_wait_sync_cfg {
@@ -157,6 +186,11 @@ struct cam_cci_master_info {
 	uint32_t num_words_in_data_queue[NUM_QUEUES];
 	int32_t data_queue_start_index[NUM_QUEUES];
 	int32_t half_queue_mark[NUM_QUEUES];
+	struct mutex master_lock_mutex;
+	bool is_master_locked;
+	bool is_read_append_locked;
+	wait_queue_head_t lock_wait;
+	uint16_t master_usage_cnt;
 };
 
 struct cam_cci_clk_params_t {
@@ -176,6 +210,30 @@ struct cam_cci_clk_params_t {
 enum cam_cci_state_t {
 	CCI_STATE_ENABLED,
 	CCI_STATE_DISABLED,
+};
+
+enum cam_cci_timer_cmd_type {
+	CCI_TIMER_SYNC_TOGETHER,
+	CCI_TIMER_SYNC_INDEPENDNET,
+};
+
+struct cam_cci_gpio_fsync_cfg {
+	struct mutex gpio_q_mutex;
+	int fps;
+	bool is_acquired;
+	enum cam_cci_timer_cmd_type fsync_cmd_type;
+};
+
+/**
+ * struct cam_cci_gpio_cmd_buf - CCI GPIO command buffer
+ * @cmd_count:     Number of commands in the buffer
+ * @cmd_buf_ready: Flag indicating buffer is ready to load
+ * @buf:           Array of GPIO commands
+ */
+struct cam_cci_gpio_cmd_buf {
+	uint8_t cmd_count;
+	bool cmd_buf_ready;
+	uint32_t buf[CCI_MAX_GPIO_QUEUE_SIZE];
 };
 
 /**
@@ -227,6 +285,7 @@ struct cci_device {
 	enum cam_cci_state_t cci_state;
 	struct cam_cci_i2c_queue_info
 		cci_i2c_queue_info[MASTER_MAX][NUM_QUEUES];
+	struct cam_cci_gpio_fsync_cfg gpio_queue[GPIO_Q_MAX];
 	struct cam_cci_master_info cci_master_info[MASTER_MAX];
 	enum i2c_freq_mode i2c_freq_mode[MASTER_MAX];
 	uint8_t master_active_slave[MASTER_MAX];
@@ -292,11 +351,16 @@ struct cam_sensor_cci_client {
 	enum cci_i2c_master_t cci_i2c_master;
 	uint16_t sid;
 	uint16_t cid;
+	bool cid_valid;
 	uint32_t timeout;
 	uint16_t retries;
 	uint16_t id_map;
 	uint16_t cci_device;
 	bool is_probing;
+	bool is_master_owned;
+	int acquired_gpio_queue;
+	struct cam_cci_gpio_cmd_buf cmd_buf;
+	uint32_t operational_mode;
 };
 
 struct cam_cci_ctrl {
@@ -341,4 +405,56 @@ void cam_cci_exit_module(void);
 #define VIDIOC_MSM_CCI_CFG \
 	_IOWR('V', BASE_VIDIOC_PRIVATE + 23, struct cam_cci_ctrl)
 
+/**
+ * cam_cci_fsync_core_cfg - Handle fsync-related CCI commands
+ * @sd:       Pointer to V4L2 subdevice
+ * @cci_ctrl: Pointer to CCI control structure
+ *
+ * Dispatches MSM_CCI_TIMER_FSYNC_INDEPENDENT, MSM_CCI_GPIO_QUEUE_HALT,
+ * and MSM_CCI_GPIO_QUEUE_START commands to their respective handlers.
+ *
+ * Returns: 0 on success, negative error code on failure
+ */
+int cam_cci_fsync_core_cfg(struct v4l2_subdev *sd,
+	struct cam_cci_ctrl *cci_ctrl);
+
+#define CCI_FREQ_KHZ                   37500
+#define CCI_FREQ_KHZ_TO_MHZ_DIV        1000
+#define CCI_NS_TO_US_DIV               1000
+#define CCI_GPIO_MAX_DELAY_28BIT_TIMER 0xFFFFFFF
+#define CCI_GPIO_MAX_DELAY_14BIT_TIMER 0x7FFF
+#define NSEC_TO_CCI_CLK_CYCLES(x) \
+	(((x * CCI_FREQ_KHZ) / CCI_FREQ_KHZ_TO_MHZ_DIV) / CCI_NS_TO_US_DIV)
+
+/**
+ * cam_cci_fill_gpio_cmd_buffer - Add a GPIO command to the command buffer
+ * @gpio_cmds: Pointer to GPIO command buffer
+ * @op:        GPIO command type (enum cam_cci_gpio_cmd_type)
+ * @val:       Command value
+ *
+ * Returns: 0 on success, negative error code on failure
+ */
+int cam_cci_fill_gpio_cmd_buffer(struct cam_cci_gpio_cmd_buf *gpio_cmds,
+	int op, uint32_t val);
+
+/**
+ * cam_cci_timing_schema_to_cmd_buf - Convert timing schema to GPIO commands
+ * @schema:  Pointer to GPIO timing schema
+ * @cmd_buf: Pointer to command buffer to fill
+ *
+ * @operational_mode: enum cci_timer_gpio_ops_mode. In
+ *                    CCI_TIMER_MODE_SYNC_WITH_ASYNC_CID_INPUT, events carrying
+ *                    a valid cid_info.line_to_trigger emit SET_PARAM + WAIT_SYNC
+ *                    (hardware line anchor) instead of a software WAIT.
+ * @csid_cid:         CID (from CRM CAM_REQ_MGR_LINK_EVT_CID_INFO) the sync timer
+ *                    counts lines against. Only used when cid_valid is true.
+ * @cid_valid:        True when csid_cid has been resolved for this stream.
+ *
+ * Returns: 0 on success, negative error code on failure
+ */
+int cam_cci_timing_schema_to_cmd_buf(struct cci_gpio_timing_schema *schema,
+	struct cam_cci_gpio_cmd_buf *cmd_buf,
+	uint32_t operational_mode, uint16_t csid_cid, bool cid_valid);
+
+int cam_cci_poll_gpio_queue_empty(void __iomem *base, int queue);
 #endif /* _CAM_CCI_DEV_H_ */

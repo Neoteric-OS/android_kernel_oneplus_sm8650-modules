@@ -82,7 +82,7 @@ MODULE_IMPORT_NS("DMA_BUF");
 #define IS_CSF25(x, y) ((((x) == 2) && ((y) == 5)) ? 1 : 0)
 
 /* Unblock compilation if target does not support camnoc reg update through HYP */
-#ifndef CONFIG_SPECTRA_SECURE_CAMNOC_REG_UPDATE
+#if !defined(CONFIG_SPECTRA_SECURE_CAMNOC_REG_UPDATE) && (KERNEL_VERSION(6, 6, 0) > LINUX_VERSION_CODE)
 #define QCOM_SCM_CAMERA_MAX_QOS_CNT 20
 struct qcom_scm_camera_qos {
 	u32 offset;
@@ -137,10 +137,6 @@ int cam_req_mgr_ordered_list_cmp(void *priv,
 	struct list_head *head_1, struct list_head *head_2);
 #endif
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-void dev_defer_supplier_debug(void *drv_ptr);
-#endif
-
 long cam_dma_buf_set_name(struct dma_buf *dmabuf, const char *name);
 
 #if KERNEL_VERSION(5, 18, 0) <= LINUX_VERSION_CODE
@@ -169,10 +165,10 @@ ssize_t cam_iommu_map_sg(struct iommu_domain *domain,
 	dma_addr_t iova_start, struct scatterlist *sgl, uint64_t orig_nents,
 	int prot);
 
-int16_t cam_get_gpio_counts(struct cam_hw_soc_info *soc_info);
+int16_t cam_get_gpio_counts(struct cam_hw_soc_info *soc_info, bool is_child);
 
 uint16_t cam_get_named_gpio(struct cam_hw_soc_info *soc_info,
-	int index);
+	int index, bool is_child);
 
 #if IS_REACHABLE(CONFIG_INTERCONNECT_QCOM)
 inline struct icc_path *cam_icc_get_path(struct device *dev,

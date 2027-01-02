@@ -214,10 +214,10 @@ static int cam_fd_hw_dev_probe(struct platform_device *pdev)
 	return rc;
 }
 
-static int cam_fd_hw_dev_remove(struct platform_device *pdev)
+static void cam_fd_hw_dev_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_fd_hw_dev_component_ops);
-	return 0;
+	return;
 }
 
 static const struct of_device_id cam_fd_hw_dt_match[] = {
@@ -237,14 +237,9 @@ static const struct of_device_id cam_fd_hw_dt_match[] = {
 };
 MODULE_DEVICE_TABLE(of, cam_fd_hw_dt_match);
 
-static void cam_fd_hw_dev_remove_void(struct platform_device *pdev)
-{
-	cam_fd_hw_dev_remove(pdev);
-}
-
 struct platform_driver cam_fd_hw_driver = {
 	.probe = cam_fd_hw_dev_probe,
-	.remove = cam_fd_hw_dev_remove_void,
+	.remove = cam_fd_hw_dev_remove,
 	.driver = {
 		.name = "cam_fd_hw",
 		.owner = THIS_MODULE,

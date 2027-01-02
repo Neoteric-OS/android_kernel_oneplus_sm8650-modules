@@ -5,7 +5,6 @@
  */
 
 #include <linux/of.h>
-#include <linux/vmalloc.h>
 #include <linux/debugfs.h>
 #include <linux/videodev2.h>
 #include <linux/uaccess.h>
@@ -327,6 +326,12 @@ static uint32_t *cam_ope_bus_wr_update(struct ope_hw *ope_hw_info,
 			header_size = cdm_ops->cdm_get_cmd_header_size(
 				CAM_CDM_CMD_REG_RANDOM);
 			idx = io_port_cdm->num_s_cmd_bufs[l];
+			if (idx >= MAX_WR_CLIENTS) {
+				CAM_ERR(CAM_OPE,
+					"s_cdm_info overflow: plane %d stripe %d idx %u >= MAX_WR_CLIENTS %d",
+					k, l, idx, MAX_WR_CLIENTS);
+				return NULL;
+			}
 			io_port_cdm->s_cdm_info[l][idx].len =
 				sizeof(temp) * (count + header_size);
 			io_port_cdm->s_cdm_info[l][idx].offset =
@@ -395,7 +400,6 @@ static uint32_t *cam_ope_bus_wm_disable(struct ope_hw *ope_hw_info,
 	struct ope_bus_wr_io_port_cdm_batch *io_port_cdm_batch;
 	struct ope_bus_wr_io_port_cdm_info *io_port_cdm;
 	struct cam_cdm_utils_ops *cdm_ops;
-	struct cam_ope_request *ope_request;
 	size_t avaliable_size;
 	uint32_t size;
 
@@ -412,7 +416,6 @@ static uint32_t *cam_ope_bus_wm_disable(struct ope_hw *ope_hw_info,
 	ctx_data = prepare->ctx_data;
 	req_idx = prepare->req_idx;
 	cdm_ops = ctx_data->ope_cdm.cdm_ops;
-	ope_request = ctx_data->req_list[req_idx];
 
 	bus_wr_ctx = wr_info->bus_wr_ctx[ctx_id];
 	io_port_cdm_batch = &bus_wr_ctx->io_port_cdm_batch;

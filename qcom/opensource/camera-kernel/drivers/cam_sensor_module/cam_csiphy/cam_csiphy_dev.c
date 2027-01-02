@@ -584,7 +584,7 @@ static int cam_csiphy_component_bind(struct device *dev,
 
 	platform_set_drvdata(pdev, &(new_csiphy_dev->v4l2_dev_str.sd));
 
-	for (i = 0; i < CSIPHY_MAX_INSTANCES_PER_PHY; i++) {
+	for (i = 0; i < CSIPHY_MAX_INSTANCES_PER_AGGREG_RX_PHY; i++) {
 		new_csiphy_dev->csiphy_info[i].hdl_data.device_hdl = -1;
 		new_csiphy_dev->csiphy_info[i].hdl_data.session_hdl = -1;
 		new_csiphy_dev->csiphy_info[i].csiphy_3phase = -1;
@@ -606,6 +606,10 @@ static int cam_csiphy_component_bind(struct device *dev,
 	new_csiphy_dev->acquire_count = 0;
 	new_csiphy_dev->start_dev_count = 0;
 	new_csiphy_dev->preamble_enable = 0;
+
+	if (new_csiphy_dev->is_aggregator_rx)
+		new_csiphy_dev->session_max_device_support =
+			CSIPHY_MAX_INSTANCES_PER_AGGREG_RX_PHY;
 
 	cpas_parms.cam_cpas_client_cb = NULL;
 	cpas_parms.cell_index = new_csiphy_dev->soc_info.index;
@@ -711,10 +715,10 @@ static int32_t cam_csiphy_platform_probe(struct platform_device *pdev)
 }
 
 
-static int32_t cam_csiphy_device_remove(struct platform_device *pdev)
+static void cam_csiphy_device_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_csiphy_component_ops);
-	return 0;
+	return;
 }
 
 static const struct of_device_id cam_csiphy_dt_match[] = {
@@ -724,14 +728,9 @@ static const struct of_device_id cam_csiphy_dt_match[] = {
 
 MODULE_DEVICE_TABLE(of, cam_csiphy_dt_match);
 
-static void cam_csiphy_device_remove_void(struct platform_device *pdev)
-{
-	cam_csiphy_device_remove(pdev);
-}
-
 struct platform_driver csiphy_driver = {
 	.probe = cam_csiphy_platform_probe,
-	.remove = cam_csiphy_device_remove_void,
+	.remove = cam_csiphy_device_remove,
 	.driver = {
 		.name = CAMX_CSIPHY_DEV_NAME,
 		.owner = THIS_MODULE,

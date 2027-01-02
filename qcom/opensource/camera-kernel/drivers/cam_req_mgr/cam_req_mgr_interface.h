@@ -24,6 +24,7 @@ struct cam_req_mgr_flush_request;
 struct cam_req_mgr_link_evt_data;
 struct cam_req_mgr_dump_info;
 struct cam_req_mgr_notify_msg;
+struct cam_req_mgr_extern_trigger;
 
 /* Request Manager -- camera device driver interface */
 /**
@@ -54,6 +55,7 @@ typedef int (*cam_req_mgr_notify_msg)(struct cam_req_mgr_notify_msg *);
  * @cam_req_mgr_flush_req        : Flush or cancel request
  * cam_req_mgr_process_evt       : generic events
  * @cam_req_mgr_dump_req         : dump request
+ * @cam_req_mgr_external_trigger : Trigger external trigger capturing
  */
 typedef int (*cam_req_mgr_get_dev_info) (struct cam_req_mgr_device_info *);
 typedef int (*cam_req_mgr_link_setup)(struct cam_req_mgr_core_dev_link_setup *);
@@ -63,36 +65,38 @@ typedef int (*cam_req_mgr_notify_frame_skip)(
 typedef int (*cam_req_mgr_flush_req)(struct cam_req_mgr_flush_request *);
 typedef int (*cam_req_mgr_process_evt)(struct cam_req_mgr_link_evt_data *);
 typedef int (*cam_req_mgr_dump_req)(struct cam_req_mgr_dump_info *);
+typedef int (*cam_req_mgr_external_trigger)(struct cam_req_mgr_extern_trigger *);
 
 /**
- * @brief          : cam_req_mgr_crm_cb - func table
+ * @brief            : cam_req_mgr_crm_cb - func table
  *
- * @notify_trigger : payload for trigger indication event
- * @notify_err     : payload for different error occurred at device
- * @add_req        : payload to inform which device and what request is received
- * @notify_timer   : payload for timer start event
- * @notify_stop    : payload to inform stop event
- * @notify_msg     : payload to inform a message
+ * @notify_trigger   : payload for trigger indication event
+ * @notify_err       : payload for different error occurred at device
+ * @add_req          : payload to inform which device and what request is received
+ * @notify_timer     : payload for timer start event
+ * @notify_stop      : payload to inform stop event
+ * @notify_msg       : payload to inform a message
  */
 struct cam_req_mgr_crm_cb {
-	cam_req_mgr_notify_trigger  notify_trigger;
-	cam_req_mgr_notify_err      notify_err;
-	cam_req_mgr_add_req         add_req;
-	cam_req_mgr_notify_timer    notify_timer;
-	cam_req_mgr_notify_stop     notify_stop;
-	cam_req_mgr_notify_msg      notify_msg;
+	cam_req_mgr_notify_trigger   notify_trigger;
+	cam_req_mgr_notify_err       notify_err;
+	cam_req_mgr_add_req          add_req;
+	cam_req_mgr_notify_timer     notify_timer;
+	cam_req_mgr_notify_stop      notify_stop;
+	cam_req_mgr_notify_msg       notify_msg;
 };
 
 /**
  * @brief        : cam_req_mgr_kmd_ops - func table
  *
- * @get_dev_info     : payload to fetch device details
- * @link_setup       : payload to establish link with device
- * @apply_req        : payload to apply request id on a device linked
- * @notify_frame_skip: payload to notify frame skip
- * @flush_req        : payload to flush request
- * @process_evt      : payload to generic event
- * @dump_req         : payload to dump request
+ * @get_dev_info      : payload to fetch device details
+ * @link_setup        : payload to establish link with device
+ * @apply_req         : payload to apply request id on a device linked
+ * @notify_frame_skip : payload to notify frame skip
+ * @flush_req         : payload to flush request
+ * @process_evt       : payload to generic event
+ * @dump_req          : payload to dump request
+ * @external_trigger  : payload to apply external trigger
  */
 struct cam_req_mgr_kmd_ops {
 	cam_req_mgr_get_dev_info      get_dev_info;
@@ -102,6 +106,7 @@ struct cam_req_mgr_kmd_ops {
 	cam_req_mgr_flush_req         flush_req;
 	cam_req_mgr_process_evt       process_evt;
 	cam_req_mgr_dump_req          dump_req;
+	cam_req_mgr_external_trigger  external_trigger;
 };
 
 /**
@@ -140,11 +145,25 @@ enum cam_modeswitch_delay {
 /**
  * @CAM_TRIGGER_POINT_SOF   : Trigger point for Start Of Frame
  * @CAM_TRIGGER_POINT_EOF   : Trigger point for End Of Frame
+ * @CAM_TRIGGER_POINT_IDLE  : Trigger point for Idle
  * @CAM_TRIGGER_MAX_POINTS  : Maximum number of trigger point
  */
-#define CAM_TRIGGER_POINT_SOF     (1 << 0)
-#define CAM_TRIGGER_POINT_EOF     (1 << 1)
-#define CAM_TRIGGER_MAX_POINTS    2
+#define CAM_TRIGGER_POINT_SOF      (1 << 0)
+#define CAM_TRIGGER_POINT_EOF      (1 << 1)
+#define CAM_TRIGGER_POINT_IDLE     (1 << 2)
+#define CAM_TRIGGER_MAX_POINTS      4
+
+
+/**
+ * @CAM_REQ_INFO_FLAG_APPLY_IN_IDLE: The request should be applied when
+ *                                  streaming is not active in idle state.
+ * @CAM_REQ_INFO_FLAG_SYNC_GPIO_ALL: The request contains gpio synchronization
+ *                                  for all the sensors.
+ *                                  NOTE: It is not allowed more then one device
+ *                                  in linked link to contain this flag.
+ */
+#define CAM_REQ_INFO_FLAG_APPLY_IN_IDLE  (1 << 0)
+#define CAM_REQ_INFO_FLAG_SYNC_GPIO_ALL  (1 << 1)
 
 /**
  * enum cam_req_status
@@ -235,6 +254,10 @@ enum cam_req_mgr_device_id {
  *                                                 updating
  * @CAM_REQ_MGR_LINK_EVT_SENSOR_FRAME_INFO       : Notify sub devices of the sensor frame info
  * @CAM_REQ_MGR_LINK_EVT_FRAME_DURATION_CHANGING : Check if the frame skip packet is avaliable
+ * @CAM_REQ_MGR_LINK_EVT_CSID_VC_DT_INFO         : Notify ISP/CSID of the VC/DT that the sensor
+ *                                                 wants CID-based fsync on (sensor -> ISP)
+ * @CAM_REQ_MGR_LINK_EVT_CID_INFO                : Notify sensor of the CID that CSID programmed
+ *                                                 for the requested VC/DT (ISP -> sensor)
  * @CAM_REQ_MGR_LINK_EVT_MAX                     : invalid event type
  */
 enum cam_req_mgr_link_evt_type {
@@ -248,20 +271,26 @@ enum cam_req_mgr_link_evt_type {
 	CAM_REQ_MGR_LINK_EVT_UPDATE_PROPERTIES,
 	CAM_REQ_MGR_LINK_EVT_SENSOR_FRAME_INFO,
 	CAM_REQ_MGR_LINK_EVT_FRAME_DURATION_CHANGING,
+	CAM_REQ_MGR_LINK_EVT_CSID_VC_DT_INFO,
+	CAM_REQ_MGR_LINK_EVT_CID_INFO,
 	CAM_REQ_MGR_LINK_EVT_MAX,
 };
 
 /**
  * enum cam_req_mgr_msg_type
- * @CAM_REQ_MGR_MSG_SENSOR_FRAME_INFO  : sensor frame info message type
- * @CAM_REQ_MGR_MSG_UPDATE_DEVICE_INFO : Update device specific info
- * @CAM_REQ_MGR_MSG_MAX                : invalid msg type
- * @CAM_REQ_MGR_MSG_CHECK_FOR_RESUME   : Check for synced resume post flush
+ * @CAM_REQ_MGR_MSG_SENSOR_FRAME_INFO      : sensor frame info message type
+ * @CAM_REQ_MGR_MSG_UPDATE_DEVICE_INFO     : Update device specific info
+ * @CAM_REQ_MGR_MSG_NOTIFY_FOR_SYNCED_RESUME: Check for synced resume post flush
+ * @CAM_REQ_MGR_MSG_CSID_VC_DT_INFO        : sensor publishes the VC/DT for CID based fsync
+ * @CAM_REQ_MGR_MSG_CID_INFO               : ISP returns the CID programmed for the VC/DT
+ * @CAM_REQ_MGR_MSG_MAX                    : invalid msg type
  */
 enum cam_req_mgr_msg_type {
 	CAM_REQ_MGR_MSG_SENSOR_FRAME_INFO,
 	CAM_REQ_MGR_MSG_UPDATE_DEVICE_INFO,
 	CAM_REQ_MGR_MSG_NOTIFY_FOR_SYNCED_RESUME,
+	CAM_REQ_MGR_MSG_CSID_VC_DT_INFO,
+	CAM_REQ_MGR_MSG_CID_INFO,
 	CAM_REQ_MGR_MSG_MAX,
 };
 
@@ -332,6 +361,13 @@ struct cam_req_mgr_error_notify {
  * @trigger_eof          : to identify that one of the device at this slot needs
  *                         to be apply at EOF
  * @trigger_skip         : Trigger skip frame if set
+ * @external_trigger     : This request contain external trigger. For this
+ *                         request apply_external_trigger will be called in a
+ *                         ddition of apply request
+ * @eof_extra_apply      : request an extra apply_req() at EOF in addition to
+ *                         the normal SOF apply (for fsync queue re-arm).
+ *                         Distinct from trigger_eof, which moves the SOF apply
+ *                         to EOF rather than adding a second call.
  */
 struct cam_req_mgr_add_request {
 	int32_t  link_hdl;
@@ -341,6 +377,8 @@ struct cam_req_mgr_add_request {
 	uint32_t skip_at_eof;
 	bool     trigger_eof;
 	bool     trigger_skip;
+	bool     external_trigger;
+	bool     eof_extra_apply;
 };
 
 /**
@@ -370,6 +408,21 @@ struct cam_req_mgr_sensor_frame_info {
 };
 
 /**
+ * struct cam_req_mgr_cid_sync_info
+ * @vc        : virtual channel the sensor wants CID based fsync on
+ * @dt        : data type the sensor wants CID based fsync on
+ * @cid       : CID that CSID programmed for the above VC/DT. Only valid on the
+ *            : ISP -> sensor return message (CAM_REQ_MGR_MSG_CID_INFO)
+ * @cid_valid : set when @cid holds a CID that CSID actually programmed
+ */
+struct cam_req_mgr_cid_sync_info {
+	uint32_t vc;
+	uint32_t dt;
+	uint32_t cid;
+	int32_t  cid_valid;
+};
+
+/**
  * struct cam_req_mgr_notify_msg
  * @link_hdl         : link identifier
  * @dev_hdl          : Indicate which device sends this message
@@ -378,6 +431,7 @@ struct cam_req_mgr_sensor_frame_info {
  * @frame_info       : Frame info structure includes frame duration and
  *                   : vertical blanking
  * @ife_hw_name      : Update acquired IFE/SFE name
+ * @cid_sync_info    : VC/DT (sensor -> ISP) or programmed CID (ISP -> sensor)
  */
 struct cam_req_mgr_notify_msg {
 	int32_t  link_hdl;
@@ -387,6 +441,7 @@ struct cam_req_mgr_notify_msg {
 	union {
 		struct cam_req_mgr_sensor_frame_info frame_info;
 		char ife_hw_name[30];
+		struct cam_req_mgr_cid_sync_info cid_sync_info;
 	} u;
 };
 
@@ -491,6 +546,7 @@ struct cam_req_mgr_flush_request {
  * @frame_info              : Frame info structure includes frame duration and
  *                          : vertical blanking
  * @frame_duration_changing : Indicate if the sensor changes frame duration
+ * @cid_sync_info           : VC/DT (sensor -> ISP) or programmed CID (ISP -> sensor)
  */
 struct cam_req_mgr_link_evt_data {
 	int32_t  link_hdl;
@@ -504,6 +560,7 @@ struct cam_req_mgr_link_evt_data {
 		struct cam_req_mgr_sensor_frame_info frame_info;
 		bool frame_duration_changing;
 		bool is_recovery;
+		struct cam_req_mgr_cid_sync_info cid_sync_info;
 	} u;
 };
 
@@ -534,5 +591,17 @@ struct cam_req_mgr_dump_info {
 	uint32_t    buf_handle;
 	int32_t     link_hdl;
 	int32_t     dev_hdl;
+};
+
+/**
+ * struct cam_req_mgr_gpio_sync_request
+ * @link_hdl  : link identifier
+ * @dev_hdl   : device handle of the requesting sensor
+ * @req_id    : request id this gpio sync corresponds to
+ */
+struct cam_req_mgr_extern_trigger {
+	int32_t  link_hdl;
+	int32_t  dev_hdl;
+	uint64_t req_id;
 };
 #endif

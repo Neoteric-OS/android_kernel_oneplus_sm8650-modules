@@ -34,11 +34,8 @@
 #include "cam_req_mgr_debug.h"
 
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-#include <cam_kevent_fb_custom.h>
-#include <cam_trace_custom.h>
-#endif
+#include "oplus_cam_kevent_fb.h"
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
 #define CAM_REQ_MGR_EVENT_MAX 90
 #else
 #define CAM_REQ_MGR_EVENT_MAX 30
@@ -47,12 +44,7 @@
 
 static struct cam_req_mgr_device g_dev;
 struct kmem_cache *g_cam_req_mgr_timer_cachep;
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-struct list_head cam_req_mgr_ordered_sd_list;
-EXPORT_SYMBOL(cam_req_mgr_ordered_sd_list);
-#else
 static struct list_head cam_req_mgr_ordered_sd_list;
-#endif
 
 DECLARE_RWSEM(rwsem_lock);
 
@@ -370,8 +362,7 @@ static long cam_private_ioctl(struct file *file, void *fh,
 	int rc = 0;
 	struct cam_control *k_ioctl;
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-	pid_t new_pid = task_tgid_nr(current);
-	set_camera_provider_pid(new_pid);
+	camera_provider_pid = task_tgid_nr(current);
 #endif
 
 	if ((!arg) || (cmd != VIDIOC_CAM_CONTROL))
@@ -564,6 +555,45 @@ static long cam_private_ioctl(struct file *file, void *fh,
 		}
 		break;
 
+	case CAM_REQ_MGR_SCHED_REQ_V4: {
+		struct cam_req_mgr_sched_request_v4 *sched_req;
+		struct cam_req_mgr_sched_request_v4 crm_sched_req;
+		int sched_req_size;
+		int num_links = 0;
+
+		if (copy_from_user(&crm_sched_req,
+			u64_to_user_ptr(k_ioctl->handle),
+			sizeof(struct cam_req_mgr_sched_request_v4))) {
+			return -EFAULT;
+		}
+
+		num_links = crm_sched_req.num_links;
+
+		if ((num_links > MAXIMUM_LINKS_PER_SESSION) ||
+			(num_links < 0))
+			return -EINVAL;
+
+		sched_req_size = sizeof(struct cam_req_mgr_sched_request_v4) +
+			((num_links) * sizeof(__signed__ int));
+
+		if (k_ioctl->size != sched_req_size)
+			return -EINVAL;
+
+		sched_req = CAM_MEM_ZALLOC(sched_req_size, GFP_KERNEL);
+		if (!sched_req) {
+			return -ENOMEM;
+		}
+
+		if (copy_from_user(sched_req, u64_to_user_ptr(k_ioctl->handle), sched_req_size)) {
+			CAM_MEM_FREE(sched_req);
+			sched_req = NULL;
+			return -EFAULT;
+		}
+
+		rc = cam_req_mgr_schedule_request_v4(sched_req);
+		CAM_MEM_FREE(sched_req);
+		}
+		break;
 	case CAM_REQ_MGR_FLUSH_REQ: {
 		struct cam_req_mgr_flush_info flush_info;
 
@@ -951,20 +981,11 @@ void cam_subdev_notify_message(u32 subdev_type,
 	struct cam_subdev *csd = NULL;
 
 	list_for_each_entry(sd, &g_dev.v4l2_dev->subdevs, list) {
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-		CAM_INFO(CAM_CRM, "subdev_type:%d sd:%p E",subdev_type, sd);
-#endif
 		if (sd->entity.function == subdev_type) {
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-			CAM_INFO(CAM_CRM, "subdev_type:%d sd:%p",subdev_type, sd);
-#endif
 			csd = container_of(sd, struct cam_subdev, sd);
 			if (csd->msg_cb != NULL)
 				csd->msg_cb(sd, message_type, data);
 		}
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-		CAM_INFO(CAM_CRM, "subdev_type:%d sd:%p X",subdev_type, sd);
-#endif
 	}
 }
 EXPORT_SYMBOL(cam_subdev_notify_message);
@@ -1015,9 +1036,6 @@ int cam_register_subdev(struct cam_subdev *csd)
 	sd->entity.pads = NULL;
 	sd->entity.function = csd->ent_function;
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	CAM_INFO(CAM_CRM, "sd:%p sd->name:%s sd->entity.function:%d", sd, sd->name, sd->entity.function);
-#endif
 	list_add(&csd->list, &cam_req_mgr_ordered_sd_list);
 	list_sort(NULL, &cam_req_mgr_ordered_sd_list,
 		cam_req_mgr_ordered_list_cmp);
@@ -1056,9 +1074,6 @@ int cam_unregister_subdev(struct cam_subdev *csd)
 	}
 
 	mutex_lock(&g_dev.dev_lock);
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	CAM_ERR(CAM_CRM, "csd->sd:%p", &csd->sd);
-#endif
 	v4l2_device_unregister_subdev(&csd->sd);
 	g_dev.count--;
 	mutex_unlock(&g_dev.dev_lock);
@@ -1218,10 +1233,10 @@ static const struct component_master_ops cam_req_mgr_component_master_ops = {
 	.unbind = cam_req_mgr_component_master_unbind,
 };
 
-static int cam_req_mgr_remove(struct platform_device *pdev)
+static void cam_req_mgr_remove(struct platform_device *pdev)
 {
 	component_master_del(&pdev->dev, &cam_req_mgr_component_master_ops);
-	return 0;
+	return;
 }
 
 static int cam_req_mgr_probe(struct platform_device *pdev)
@@ -1323,14 +1338,9 @@ static const struct of_device_id cam_req_mgr_dt_match[] = {
 };
 MODULE_DEVICE_TABLE(of, cam_req_mgr_dt_match);
 
-static void cam_req_mgr_remove_void(struct platform_device *pdev)
-{
-	cam_req_mgr_remove(pdev);
-}
-
 struct platform_driver cam_req_mgr_driver = {
 	.probe = cam_req_mgr_probe,
-	.remove = cam_req_mgr_remove_void,
+	.remove = cam_req_mgr_remove,
 	.driver = {
 		.name = "cam_req_mgr",
 		.owner = THIS_MODULE,
@@ -1342,7 +1352,6 @@ struct platform_driver cam_req_mgr_driver = {
 int cam_req_mgr_init(void)
 {
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-	//add for creat kevent fb proc
 	cam_event_proc_init();
 #endif
 	return platform_driver_register(&cam_req_mgr_driver);
@@ -1352,7 +1361,6 @@ EXPORT_SYMBOL(cam_req_mgr_init);
 void cam_req_mgr_exit(void)
 {
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-	//add for creat kevent fb proc
 	cam_event_proc_exit();
 #endif
 	platform_driver_unregister(&cam_req_mgr_driver);

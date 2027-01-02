@@ -47,6 +47,9 @@
 /* Number of words for dumping isp context events*/
 #define CAM_ISP_CTX_DUMP_EVENT_NUM_WORDS  3
 
+/* Number of words for dumping state monitor */
+#define CAM_ISP_CTX_DUMP_STATE_MONITOR_NUM_WORDS  4
+
 /* Number of words for dumping request info*/
 #define CAM_ISP_CTX_DUMP_REQUEST_NUM_WORDS  2
 
@@ -128,6 +131,17 @@ enum cam_isp_state_change_trigger {
 	CAM_ISP_STATE_CHANGE_TRIGGER_FRAME_DROP,
 	CAM_ISP_STATE_CHANGE_TRIGGER_CDM_DONE,
 	CAM_ISP_STATE_CHANGE_TRIGGER_MAX
+};
+
+/**
+ * enum cam_isp_ctx_flush_event - Different types of Flush event for affected ctx
+ * in cae of group stream configurations
+ *
+ */
+enum cam_isp_ctx_flush_event {
+	CAM_ISP_CTX_FLUSH_AFFECTED_CTX_REQ_LIST,
+	CAM_ISP_CTX_FLUSH_AFFECTED_CTX_SET_FLUSH_IN_PROGRESS,
+	CAM_ISP_CTX_FLUSH_EVENT_MAX
 };
 
 #define CAM_ISP_CTX_DISABLE_RECOVERY_AEB           BIT(0)
@@ -428,8 +442,8 @@ struct cam_isp_fcg_prediction_tracker {
  *                             by other devices on the link as part of link setup
  * @mode_switch_en:            Indicates if mode switch is enabled
  * @sfe_en:                    Indicates if SFE is being used
- * @init_pending_req_cnt:      Count of the init pending reqs received before stream on
- * @max_delay:                 The max pipeline delay
+ * @last_sent_sof_timestamp:   SOF timestamp of the last sent SOF timestamp frame
+ * @flush_in_progress:         indicates whether flush is in progress
  *
  */
 struct cam_isp_context {
@@ -500,8 +514,11 @@ struct cam_isp_context {
 	bool                                  mode_switch_en;
 	bool                                  sfe_en;
 	bool                                  standby_en;
-	uint32_t                              init_pending_req_cnt;
-	enum cam_pipeline_delay               max_delay;
+	bool                                  per_port_en;
+	uint64_t                              last_sent_sof_timestamp;
+	atomic_t                               flush_in_progress;
+	uint32_t                               waitlist_req_cnt;
+	struct mutex                           isp_mutex;
 };
 
 /**
@@ -595,6 +612,7 @@ struct cam_isp_ctx_req_mini_dump {
  * @use_frame_header_ts:       Use frame header for qtimer ts
  * @support_consumed_addr:     Indicate whether HW has last consumed addr reg
  * @use_default_apply:         Use default settings in case of frame skip
+ * @last_sent_sof_timestamp:   SOF timestamp of the last sent SOF timestamp frame
  *
  */
 struct cam_isp_ctx_mini_dump_info {
@@ -634,6 +652,7 @@ struct cam_isp_ctx_mini_dump_info {
 	bool                                   use_frame_header_ts;
 	bool                                   support_consumed_addr;
 	bool                                   use_default_apply;
+	uint64_t                               last_sent_sof_timestamp;
 };
 
 /**

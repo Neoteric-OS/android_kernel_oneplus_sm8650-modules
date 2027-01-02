@@ -1791,7 +1791,7 @@ int cam_mem_mgr_map(struct cam_mem_mgr_map_cmd_v2 *cmd)
 
 	dmabuf = dma_buf_get(cmd->fd);
 	if (IS_ERR_OR_NULL((void *)(dmabuf))) {
-		CAM_ERR(CAM_MEM, "Failed to import dma_buf fd");
+		CAM_ERR(CAM_MEM, "Failed to import dma_buf fd %d %d", cmd->fd, PTR_ERR((void *)(dmabuf)));
 		return -EINVAL;
 	}
 
@@ -2791,7 +2791,7 @@ int cam_mem_mgr_dump_user(struct cam_dump_req_cmd *dump_req)
 	struct cam_common_hw_dump_args  dump_args;
 	size_t                          buf_len;
 	size_t                          remain_len;
-	uint32_t                        min_len;
+	size_t                          min_len;
 	uintptr_t                       cpu_addr;
 
 	rc = cam_mem_get_cpu_buf(dump_req->buf_handle,
@@ -2815,7 +2815,7 @@ int cam_mem_mgr_dump_user(struct cam_dump_req_cmd *dump_req)
 		sizeof(struct cam_common_hw_dump_header)));
 
 	if (remain_len < min_len) {
-		CAM_WARN(CAM_MEM, "Dump buffer exhaust remain %zu min %u",
+		CAM_WARN(CAM_MEM, "Dump buffer exhaust remain %zu min %zu",
 			remain_len, min_len);
 		cam_mem_put_cpu_buf(dump_req->buf_handle);
 		return -ENOSPC;

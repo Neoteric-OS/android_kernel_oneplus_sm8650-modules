@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include <linux/init.h>
-#include <linux/vmalloc.h>
 #include <linux/module.h>
 #include <linux/irqflags.h>
 #include <linux/module.h>
@@ -23,6 +22,19 @@
 #include "cam_mem_mgr_api.h"
 #include "cam_req_mgr_dev.h"
 
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+#include <linux/kernel.h>
+#include <linux/string.h>
+#include <linux/sched.h>
+#include <linux/kthread.h>
+
+#ifdef OPLUS_FEATURE_SCHED_ASSIST
+extern void oplus_set_ux_state_lock(struct task_struct *t, int ux_state, int inherit_type, bool need_lock_rq);
+#define SA_TYPE_LIGHT				(1 << 0)
+#define SA_TYPE_HEAVY				(1 << 1)
+#define SA_TYPE_ANIMATOR			(1 << 2)
+#endif
+#endif
 struct sync_device *sync_dev;
 
 /*
@@ -115,7 +127,8 @@ static int cam_sync_create_util(
 
 		/* Association refcnt for non-import cases */
 		if (dma_sync_create_info->sync_created_with_dma) {
-			rc = cam_dma_fence_get_put_ref(true, row->dma_fence_info.dma_fence_row_idx);
+			rc = cam_dma_fence_get_put_ref(true,
+				row->dma_fence_info.dma_fence_row_idx, NULL);
 			if (rc)
 				CAM_ERR(CAM_SYNC,
 					"Failed to getref on dma fence idx: %u fd: %d sync_obj: %d rc: %d",
@@ -191,15 +204,39 @@ int cam_sync_register_callback(sync_callback cb_func,
 			sync_cb->callback_func = cb_func;
 			sync_cb->cb_data = userdata;
 			sync_cb->sync_obj = sync_obj;
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+			if(!IS_ERR_OR_NULL(sync_dev->scheduler_worker)){
+				kthread_init_work(&sync_cb->cb_dispatch_work_kthread,
+					cam_sync_util_cb_dispatch_kthread_work);
+#ifdef OPLUS_FEATURE_SCHED_ASSIST
+				oplus_set_ux_state_lock(sync_dev->scheduler_worker->task,
+					SA_TYPE_LIGHT, -1, true);
+#endif
+			} else{
+				INIT_WORK(&sync_cb->cb_dispatch_work,
+					cam_sync_util_cb_dispatch);
+			}
+#else
 			INIT_WORK(&sync_cb->cb_dispatch_work,
-				cam_sync_util_cb_dispatch);
+					cam_sync_util_cb_dispatch);
+#endif
 			sync_cb->status = row->state;
 			CAM_DBG(CAM_SYNC, "Enqueue callback for sync object:%s[%d]",
 				row->name,
 				sync_cb->sync_obj);
 			sync_cb->workq_scheduled_ts = ktime_get();
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+			if(!IS_ERR_OR_NULL(sync_dev->scheduler_worker)){
+				kthread_queue_work(sync_dev->scheduler_worker,
+								&sync_cb->cb_dispatch_work_kthread);
+			} else{
+				queue_work(sync_dev->work_queue,
+					&sync_cb->cb_dispatch_work);
+			}
+#else
 			queue_work(sync_dev->work_queue,
-				&sync_cb->cb_dispatch_work);
+					&sync_cb->cb_dispatch_work);
+#endif
 			spin_unlock_bh(&sync_dev->row_spinlocks[sync_obj]);
 		}
 
@@ -209,7 +246,20 @@ int cam_sync_register_callback(sync_callback cb_func,
 	sync_cb->callback_func = cb_func;
 	sync_cb->cb_data = userdata;
 	sync_cb->sync_obj = sync_obj;
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	if(!IS_ERR_OR_NULL(sync_dev->scheduler_worker)){
+		kthread_init_work(&sync_cb->cb_dispatch_work_kthread,
+						cam_sync_util_cb_dispatch_kthread_work);
+#ifdef OPLUS_FEATURE_SCHED_ASSIST
+		oplus_set_ux_state_lock(sync_dev->scheduler_worker->task,
+			SA_TYPE_LIGHT, -1, true);
+#endif
+	} else{
+		INIT_WORK(&sync_cb->cb_dispatch_work, cam_sync_util_cb_dispatch);
+	}
+#else
 	INIT_WORK(&sync_cb->cb_dispatch_work, cam_sync_util_cb_dispatch);
+#endif
 	list_add_tail(&sync_cb->list, &row->callback_list);
 
 	if (test_bit(CAM_GENERIC_FENCE_TYPE_SYNC_OBJ, &cam_sync_monitor_mask))
@@ -1357,7 +1407,7 @@ static int cam_generic_fence_handle_dma_import(
 			fence_cfg->reason_code = rc;
 
 			/* put on the import refcnt */
-			cam_dma_fence_get_put_ref(false, dma_fence_row_idx);
+			cam_dma_fence_get_put_ref(false, dma_fence_row_idx, fence);
 			goto out_copy;
 		}
 
@@ -2484,8 +2534,15 @@ static int cam_sync_close(struct file *filep)
 		 * Flush the work queue to wait for pending signal callbacks to
 		 * finish
 		 */
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+		if(!IS_ERR_OR_NULL(sync_dev->scheduler_worker)){
+			kthread_flush_worker(sync_dev->scheduler_worker);
+		} else{
+			flush_workqueue(sync_dev->work_queue);
+		}
+#else
 		flush_workqueue(sync_dev->work_queue);
-
+#endif
 		/*
 		 * Now that all callbacks worker threads have finished,
 		 * destroy the sync objects
@@ -2837,7 +2894,31 @@ static int cam_sync_component_bind(struct device *dev,
 	 * always
 	 */
 	set_bit(0, sync_dev->bitmap);
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	if (of_property_read_bool(dev->of_node, "enable-kthread-worker-ux")){
+		sync_dev->scheduler_worker =  kthread_create_worker(0, CAM_SYNC_WORKQUEUE_NAME);
+		if (IS_ERR_OR_NULL(sync_dev->scheduler_worker)) {
+			CAM_ERR(CAM_SYNC,
+				"Error: high priority scheduler_worker creation failed");
+			rc = -ENOMEM;
+			goto v4l2_fail;
+		}
+		CAM_INFO(CAM_SYNC, "high priority work queue creation use kthread work");
+	}
+	else{
+		sync_dev->scheduler_worker = NULL;
+		CAM_INFO(CAM_SYNC, "high priority work queue creation use workqueue");
+		sync_dev->work_queue = alloc_workqueue(CAM_SYNC_WORKQUEUE_NAME,
+			WQ_HIGHPRI | WQ_UNBOUND, 1);
 
+		if (!sync_dev->work_queue) {
+			CAM_ERR(CAM_SYNC,
+				"Error: high priority work queue creation failed");
+			rc = -ENOMEM;
+			goto v4l2_fail;
+		}
+	}
+#else
 	sync_dev->work_queue = alloc_workqueue(CAM_SYNC_WORKQUEUE_NAME,
 		WQ_HIGHPRI | WQ_UNBOUND, 1);
 
@@ -2847,7 +2928,7 @@ static int cam_sync_component_bind(struct device *dev,
 		rc = -ENOMEM;
 		goto v4l2_fail;
 	}
-
+#endif
 	/* Initialize dma fence driver */
 	rc = cam_dma_fence_driver_init();
 	if (rc) {
@@ -2886,7 +2967,15 @@ dma_driver_deinit:
 	cam_dma_fence_driver_deinit();
 #endif
 workq_destroy:
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	if(!IS_ERR_OR_NULL(sync_dev->scheduler_worker)){
+		kthread_destroy_worker(sync_dev->scheduler_worker);
+	} else{
+		destroy_workqueue(sync_dev->work_queue);
+	}
+#else
 	destroy_workqueue(sync_dev->work_queue);
+#endif
 v4l2_fail:
 	v4l2_device_unregister(sync_dev->vdev->v4l2_dev);
 register_fail:
@@ -2943,10 +3032,10 @@ static int cam_sync_probe(struct platform_device *pdev)
 	return rc;
 }
 
-static int cam_sync_remove(struct platform_device *pdev)
+static void cam_sync_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_sync_component_ops);
-	return 0;
+	return;
 }
 
 static const struct of_device_id cam_sync_dt_match[] = {
@@ -2956,14 +3045,9 @@ static const struct of_device_id cam_sync_dt_match[] = {
 
 MODULE_DEVICE_TABLE(of, cam_sync_dt_match);
 
-static void cam_sync_remove_void(struct platform_device *pdev)
-{
-	cam_sync_remove(pdev);
-}
-
 struct platform_driver cam_sync_driver = {
 	.probe = cam_sync_probe,
-	.remove = cam_sync_remove_void,
+	.remove = cam_sync_remove,
 	.driver = {
 		.name = "cam_sync",
 		.owner = THIS_MODULE,

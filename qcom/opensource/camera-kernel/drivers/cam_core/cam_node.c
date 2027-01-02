@@ -69,6 +69,28 @@ void cam_node_put_ctxt_to_free_list(struct kref *ref)
 	mutex_unlock(&node->list_mutex);
 }
 
+static int __cam_node_handle_update_sensor_stream_cap(
+	struct cam_node *node,
+	struct cam_update_sensor_stream_cfg_cmd *update_sensor_stream)
+{
+	int rc = -EFAULT;
+
+	if (!update_sensor_stream || !node) {
+		CAM_ERR(CAM_CORE, "Invalid params");
+		return -EINVAL;
+	}
+
+	if (node->hw_mgr_intf.hw_update_sensor_grp_stream_cfg) {
+		rc = node->hw_mgr_intf.hw_update_sensor_grp_stream_cfg(
+			node->hw_mgr_intf.hw_mgr_priv, update_sensor_stream);
+	}
+
+	if (rc)
+		CAM_ERR(CAM_ISP, "update_sensor_static data failed: %d", rc);
+
+	return rc;
+}
+
 static int __cam_node_handle_query_cap(uint32_t version,
 	struct cam_node *node, struct cam_query_cap_cmd *query)
 {
@@ -433,6 +455,7 @@ static int __cam_node_handle_release_dev(struct cam_node *node,
 {
 	int rc = 0;
 	struct cam_context *ctx = NULL;
+	bool put_ctx = false;
 
 	if (!release)
 		return -EINVAL;
@@ -467,22 +490,23 @@ static int __cam_node_handle_release_dev(struct cam_node *node,
 		if (rc)
 			CAM_ERR(CAM_CORE, "context release failed for node %s",
 				node->name);
+
+		put_ctx = true;
 	} else {
 		CAM_WARN(CAM_CORE,
 			"node %s context id %u state %d invalid to release hdl",
 			node->name, ctx->ctx_id, ctx->state);
-		goto destroy_dev_hdl;
 	}
 
-	cam_context_putref(ctx);
-
-destroy_dev_hdl:
 	rc = cam_destroy_device_hdl(release->dev_handle);
 	if (rc)
 		CAM_ERR(CAM_CORE, "destroy device hdl failed for node %s",
 			node->name);
 	else
 		ctx->dev_hdl = -1;
+
+	if (put_ctx)
+		cam_context_putref(ctx);
 
 	CAM_DBG(CAM_CORE, "[%s] Release ctx_id=%d, refcount=%d",
 		node->name, ctx->ctx_id,
@@ -1238,6 +1262,21 @@ release_free:
 		if (rc)
 			CAM_ERR(CAM_CORE, "Synx test on %s failed(rc = %d)",
 			    node->name, rc);
+		break;
+	}
+	case CAM_UPDATE_SENSOR_STREAM_CONFIG: {
+		struct cam_update_sensor_stream_cfg_cmd update_sensor_stream;
+
+		if (copy_from_user(&update_sensor_stream, u64_to_user_ptr(cmd->handle),
+			sizeof(update_sensor_stream)))
+			rc = -EFAULT;
+		else {
+			rc = __cam_node_handle_update_sensor_stream_cap(node,
+				&update_sensor_stream);
+			if (rc)
+				CAM_ERR(CAM_CORE,
+					"update sensor stream config failed(rc = %d)", rc);
+		}
 		break;
 	}
 	default:

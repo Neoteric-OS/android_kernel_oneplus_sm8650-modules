@@ -14,6 +14,7 @@
 
 #define CAM_REQ_MGR_MAX_LINKED_DEV     16
 #define MAX_REQ_SLOTS                  48
+#define MAX_GROUP_SLOTS                8
 #define MAX_REQ_STATE_MONITOR_NUM      108
 #define MAX_DEV_FOR_SPECIAL_OPS        4
 
@@ -28,7 +29,7 @@
 #define FORCE_ENABLE_RECOVERY   1
 #define AUTO_RECOVERY           0
 
-#define CRM_WORKQ_NUM_TASKS 120
+#define CRM_WORKQ_NUM_TASKS 60
 
 #define MAX_SYNC_COUNT 65535
 
@@ -42,7 +43,7 @@
 
 #define MAXIMUM_LINKS_CAPACITY     8
 
-#define MAXIMUM_LINKS_PER_SESSION  4
+#define MAXIMUM_LINKS_PER_SESSION  64
 
 #define MAXIMUM_RETRY_ATTEMPTS 3
 
@@ -59,7 +60,7 @@
 #define CAM_REQ_MGR_COMPUTE_TIMEOUT(x) ((x) + (((x) * (x + 25)) / 100))
 
 /* Number of words for dumping req state info */
-#define CAM_CRM_DUMP_EVENT_NUM_WORDS  6
+#define CAM_CRM_DUMP_EVENT_NUM_WORDS  7
 
 /* Maximum length of tag while dumping */
 #define CAM_CRM_DUMP_TAG_MAX_LEN 128
@@ -211,6 +212,16 @@ enum cam_req_mgr_req_state {
 };
 
 /**
+ * enum cam_req_mgr_group_state
+ * @CAM_CRM_GROUP_STATE_IDLE       : group allocated/reset, not ready to start
+ * @CAM_CRM_GROUP_STATE_IN_PROGRESS: group sequence started and is progressing
+ */
+enum cam_req_mgr_group_state {
+	CAM_CRM_GROUP_STATE_IDLE = 0,
+	CAM_CRM_GROUP_STATE_IN_PROGRESS,
+};
+
+/**
  * struct cam_req_mgr_traverse_result
  * @req_id        : Req id that is not ready
  * @pd            : pipeline delay
@@ -264,11 +275,15 @@ struct cam_req_mgr_apply {
  * @num_dev         : Number of devices need to be applied at this trigger point
  * @dev_hdl         : Device handle who requested for special ops
  * @apply_at_eof    : Boolean Identifier for request to be applied at EOF
+ * @eof_extra_apply_map : dev_bit mask of devices that want an extra apply_req()
+ *                        at EOF (in addition to their normal SOF apply), used
+ *                        for fsync queue re-arm. Reset wherever apply_at_eof is.
  */
 struct crm_tbl_slot_special_ops {
 	uint32_t num_dev;
 	int32_t dev_hdl[MAX_DEV_FOR_SPECIAL_OPS];
 	bool apply_at_eof;
+	uint32_t eof_extra_apply_map;
 };
 
 /**
@@ -284,6 +299,7 @@ struct crm_tbl_slot_special_ops {
  *                        skip_next frame: in case of applying one device
  *                        and skip others
  *                        apply_at_eof: device that needs to apply at EOF
+ * @extern_trigger_map  : Map which hold device responsible to triggering if any
  */
 struct cam_req_mgr_tbl_slot {
 	int32_t                                idx;
@@ -293,6 +309,7 @@ struct cam_req_mgr_tbl_slot {
 	uint32_t                               inject_delay_at_sof;
 	uint32_t                               inject_delay_at_eof;
 	struct  crm_tbl_slot_special_ops       ops;
+	uint32_t                               extern_trigger_map;
 };
 
 /**
@@ -342,6 +359,8 @@ struct cam_req_mgr_req_tbl {
  * of this slot
  * @internal_recovered    : indicate if internal recover is already done for request
  * @skip_set              : Simulate a frame skip on this slot
+ * @trigger_mode          : Trigger mode
+ * @group_id              : If requests are grouped the id of the group
  */
 struct cam_req_mgr_slot {
 	int32_t               idx;
@@ -359,6 +378,35 @@ struct cam_req_mgr_slot {
 	int32_t               mismatched_frame_mode;
 	bool                  internal_recovered;
 	bool                  skip_set;
+	uint32_t              trigger_mode;
+	int64_t               group_id;
+};
+
+/**
+ * struct cam_req_mgr_group_slot
+ * @id                  : group_id (-1 = empty/unused)
+ * @size                : number of requests in this group
+ * @start_link_slot_idx : in_q slot index of the first (seq-0) request
+ * @ready               : true when all devices have all group slots ready
+ * @state               : group state used by manual-trigger flow
+ * @tbl_ready_cnt       : count of (slot, pd_tbl) pairs that have reached
+ *                        CRM_REQ_STATE_READY for this group; group is ready
+ *                        once this reaches size * link->req.num_tbl
+ * @external_trigger    : cached external trigger info (dev == NULL if none)
+ */
+struct cam_req_mgr_connected_device;
+struct cam_req_mgr_group_slot {
+	int64_t                      id;
+	uint32_t                     size;
+	int32_t                      start_link_slot_idx;
+	bool                         ready;
+	enum cam_req_mgr_group_state state;
+	uint32_t                     tbl_ready_cnt;
+	struct {
+		int32_t                              link_hdl;
+		int64_t                              req_id;
+		struct cam_req_mgr_connected_device *dev;
+	} external_trigger;
 };
 
 /**
@@ -368,13 +416,15 @@ struct cam_req_mgr_slot {
  * @rd_idx      : indicates slot index currently in process.
  * @wr_idx      : indicates slot index to hold new upcoming req.
  * @last_applied_idx : indicates slot index last applied successfully.
+ * @group_slot  : per-group metadata indexed by group_id % MAX_GROUP_SLOTS.
  */
 struct cam_req_mgr_req_queue {
-	int32_t                     num_slots;
-	struct cam_req_mgr_slot     slot[MAX_REQ_SLOTS];
-	int32_t                     rd_idx;
-	int32_t                     wr_idx;
-	int32_t                     last_applied_idx;
+	int32_t                        num_slots;
+	struct cam_req_mgr_slot        slot[MAX_REQ_SLOTS];
+	int32_t                        rd_idx;
+	int32_t                        wr_idx;
+	int32_t                        last_applied_idx;
+	struct cam_req_mgr_group_slot  group_slot[MAX_GROUP_SLOTS];
 };
 
 /**
@@ -385,6 +435,7 @@ struct cam_req_mgr_req_queue {
  * @frame_id     : frame id
  * @time_stamp   : the time stamp of the state
  * @name         : device_name
+ * @group_id     : manual trigger group id (-1 if not in a group)
  */
 struct cam_req_mgr_state_monitor {
 	enum cam_req_mgr_req_state  req_state;
@@ -393,6 +444,7 @@ struct cam_req_mgr_state_monitor {
 	int64_t                     frame_id;
 	struct timespec64           time_stamp;
 	char                        name[256];
+	int64_t                     group_id;
 };
 
 /**
@@ -475,6 +527,9 @@ struct cam_req_mgr_connected_device {
  *                                frame in sync link as well.
  * @open_req_cnt                : Counter to keep track of open requests that are yet
  *                                to be serviced in the kernel.
+ * @is_mtrigger                 : True once a manual-trigger request has been scheduled
+ *                                on this link; gates the request-driven watchdog
+ *                                pause-on-idle so auto-trigger links are unaffected.
  * @last_flush_id               : Last request to flush
  * @is_used                     : 1 if link is in use else 0
  * @is_master                   : Based on pd among links, the link with the highest pd
@@ -528,6 +583,7 @@ struct cam_req_mgr_core_link {
 	int32_t                              num_sync_links;
 	bool                                 sync_link_sof_skip;
 	uint32_t                             open_req_cnt;
+	bool                                 is_mtrigger;
 	int64_t                              last_flush_id;
 	atomic_t                             is_used;
 	bool                                 is_master;
@@ -572,6 +628,8 @@ struct cam_req_mgr_core_link {
  * @force_err_recovery : For debugging, we can force bubble recovery
  *                       to be always ON or always OFF using debugfs.
  * @sync_mode          : Sync mode for this session links
+ *
+ * @group_lock         : lock to serialize links in manual trigger execute
  */
 struct cam_req_mgr_core_session {
 	int32_t                       session_hdl;
@@ -581,6 +639,7 @@ struct cam_req_mgr_core_session {
 	struct mutex                  lock;
 	int32_t                       force_err_recovery;
 	int32_t                       sync_mode;
+	struct mutex                  group_lock;
 };
 
 /**
@@ -720,6 +779,7 @@ struct cam_req_mgr_core_link_mini_dump {
  * @param_mask           : mask to indicate what the parameters are
  * @params               : pointer, point to parameters passed from user space
  * @link_hdls            : pointer, point to Input Param - Array of link handles to be for sync
+ * @trigger_params       : Trigger parameters
  */
 struct cam_req_mgr_core_sched_req {
 	int32_t                     session_hdl;
@@ -735,6 +795,7 @@ struct cam_req_mgr_core_sched_req {
 	int32_t                     param_mask;
 	int32_t                    *params;
 	int32_t                    *link_hdls;
+	struct cam_req_mgr_trigger_params trigger_params;
 };
 
 /**
@@ -809,6 +870,14 @@ int cam_req_mgr_schedule_request_v2(struct cam_req_mgr_sched_request_v2 *sched_r
  * @sched_req: request id, session, link id info, bubble recovery info and sync info
  */
 int cam_req_mgr_schedule_request_v3(struct cam_req_mgr_sched_request_v3 *sched_req);
+
+/**
+ * cam_req_mgr_schedule_request_v4()
+ * @brief: Request is scheduled
+ * @sched_req: request id, session, link id info, bubble recovery info,
+ *             sync info and trigger params
+ */
+int cam_req_mgr_schedule_request_v4(struct cam_req_mgr_sched_request_v4 *sched_req);
 
 /**
  * cam_req_mgr_sync_config()

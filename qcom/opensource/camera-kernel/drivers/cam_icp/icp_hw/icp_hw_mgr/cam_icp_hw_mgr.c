@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2025, Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include <linux/uaccess.h>
@@ -52,7 +52,7 @@
 
 #define ICP_DEVICE_IDLE_TIMEOUT 400
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-#include <cam_kevent_fb_custom.h>
+#include "oplus_cam_kevent_fb.h"
 #endif
 /*
  * If synx fencing is enabled, send FW memory mapping
@@ -795,14 +795,9 @@ static int32_t cam_icp_ctx_timer(void *priv, void *data)
 	}
 
 	mutex_lock(&hw_mgr->ctx_mutex[ctx_id]);
-
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
 	if ((!test_bit(ctx_id, hw_mgr->active_ctx_info.active_ctx_bitmap)) ||
 		(ctx_info->ctx_acquired_timestamp !=
 			hw_mgr->ctx_acquired_timestamp[ctx_id])) {
-#else
-	if (!test_bit(ctx_id, hw_mgr->active_ctx_info.active_ctx_bitmap)) {
-#endif
 		CAM_WARN(CAM_ICP, "ctx data is released before accessing it, ctx_id: %u",
 			ctx_id);
 		goto end;
@@ -858,9 +853,8 @@ static void cam_icp_ctx_timer_cb(struct timer_list *timer_data)
 
 	ctx_info->ctx_data = ctx_data;
 	ctx_info->ctx_id = ctx_data->ctx_id;
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
 	ctx_info->ctx_acquired_timestamp = hw_mgr->ctx_acquired_timestamp[ctx_data->ctx_id];
-#endif
+
 	spin_lock_irqsave(&hw_mgr->hw_mgr_lock, flags);
 	task = cam_req_mgr_workq_get_task(hw_mgr->timer_work);
 	if (!task) {
@@ -3283,7 +3277,6 @@ static int cam_icp_mgr_trigger_recovery(struct cam_icp_hw_mgr *hw_mgr)
 		found_active = true;
 		break;
 	}
-
 	if (!found_active)
 		CAM_ERR(CAM_ICP,
 			"[%s] Fail to report system failure to userspace due to no active ctx",
@@ -3298,13 +3291,13 @@ static int cam_icp_mgr_trigger_recovery(struct cam_icp_hw_mgr *hw_mgr)
 		rc = cam_icp_mgr_restart_icp(hw_mgr);
 		if (!rc)
 			atomic_set(&hw_mgr->recovery, 0);
+
 		CAM_DBG(CAM_ICP, "[%s] recovery success: %s",
 			hw_mgr->hw_mgr_name,
 			CAM_BOOL_TO_YESNO(!atomic_read(&hw_mgr->recovery)));
 	}
 
 	mutex_unlock(&hw_mgr->hw_mgr_mutex);
-
 	return rc;
 }
 
@@ -3372,17 +3365,18 @@ static void cam_icp_mgr_process_dbg_buf(struct cam_icp_hw_mgr *hw_mgr)
 
 		while (remain_len) {
 			pkt_ptr = msg_ptr;
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
+
 			if (remain_len >= (ICP_DBG_BUF_SIZE_IN_WORDS << BYTE_WORD_SHIFT) ||
 				(pkt_ptr >= hw_mgr->dbg_buf + ICP_DBG_BUF_SIZE_IN_WORDS) ||
 				(pkt_ptr[ICP_PACKET_TYPE] != HFI_MSG_SYS_DEBUG)) {
 				CAM_WARN(CAM_ICP,
 					"Error message: remain_len:%u, dbg_buf:%p pkt_ptr:%p pkt_size:%u pkt_type:0x%x read_in_words:%d",
 					remain_len, hw_mgr->dbg_buf, pkt_ptr,
-					pkt_ptr[ICP_PACKET_SIZE], pkt_ptr[ICP_PACKET_TYPE], read_in_words);
+					pkt_ptr[ICP_PACKET_SIZE], pkt_ptr[ICP_PACKET_TYPE],
+					read_in_words);
 				return;
 			}
-#endif
+
 			if (remain_len < pkt_ptr[ICP_PACKET_SIZE]) {
 				/*
 				 * MSG is broken into two parts, need to read from dbg q again
@@ -4326,9 +4320,8 @@ add_ctx_data:
 	}
 	list_add_tail(&ctx_data->list, next_list_head);
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
 	hw_mgr->ctx_acquired_timestamp[i] = ktime_get_boottime_ns();
-#endif
+
 	set_bit(i, hw_mgr->active_ctx_info.active_ctx_bitmap);
 	return 0;
 }
@@ -4895,6 +4888,11 @@ static int cam_icp_mgr_abort_handle(struct cam_icp_hw_ctx_data *ctx_data)
 	if (atomic_read(&hw_mgr->recovery))
 		return 0;
 
+	if (ctx_data->state == CAM_ICP_CTX_STATE_RELEASE || !hw_mgr) {
+		CAM_ERR(CAM_ICP, "ctx data has been released");
+		return 0;
+	}
+
 	rc = cam_icp_mgr_populate_abort_cmd(ctx_data, &abort_cmd);
 	if (rc)
 		return rc;
@@ -5133,9 +5131,8 @@ static int cam_icp_mgr_release_ctx(
 
 	CAM_DBG(CAM_ICP, "[%s] X: ctx_id = %d", hw_mgr->hw_mgr_name, ctx_data->ctx_id);
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
 	hw_mgr->ctx_acquired_timestamp[ctx_id] = 0;
-#endif
+
 	/* Free ctx data in the queue */
 	cam_icp_mgr_put_ctx(hw_mgr, ctx_data);
 	mutex_unlock(&hw_mgr->ctx_mutex[ctx_id]);
@@ -5940,7 +5937,6 @@ static int cam_icp_mgr_restart_icp(struct cam_icp_hw_mgr *hw_mgr)
 			goto end;
 	} else {
 		rc = cam_icp_allocate_hfi_mem(hw_mgr);
-
 		if (rc) {
 			CAM_ERR(CAM_ICP, "[%s] Failed in alloc hfi mem, rc %d",
 					hw_mgr->hw_mgr_name, rc);
@@ -6034,9 +6030,6 @@ static int cam_icp_mgr_send_config_io(struct cam_icp_hw_ctx_data *ctx_data,
 	struct crm_workq_task *task;
 	uint32_t size_in_words;
 	struct cam_icp_hw_ctx_info *ctx_info;
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	char fb_payload[PAYLOAD_LENGTH] = {0};
-#endif
 
 	task = cam_req_mgr_workq_get_task(hw_mgr->cmd_work);
 	if (!task) {
@@ -6105,7 +6098,10 @@ static int cam_icp_mgr_send_config_io(struct cam_icp_hw_ctx_data *ctx_data,
 			ctx_data->ctx_id_string);
 	if (!rem_jiffies) {
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-		KEVENT_FB_FRAME_ERROR(fb_payload, "FW response timeout",ctx_data->ctx_id);
+		{
+			char fb_payload[PAYLOAD_LENGTH] = {0};
+			KEVENT_FB_FRAME_ERROR(fb_payload, "FW response timeout",ctx_data->ctx_id);
+		}
 #endif
 		/* send specific error for io config failure */
 		rc = -EREMOTEIO;
@@ -6728,6 +6724,9 @@ static int cam_icp_llcc_sys_cache_config_util(
 	int rc = 0;
 
 	if (scid_match == false) {
+		if (ctx_data->sys_cache_cfg.num >= CAM_ICP_SYS_CACHE_TYPE_MAX)
+			return -EINVAL;
+
 		current_info->scid_id = blob_info->scid_id;
 		current_info->staling_distance = blob_info->staling_distance;
 		current_info->llcc_staling_mode = blob_info->llcc_staling_mode;
@@ -7061,6 +7060,13 @@ static int cam_icp_packet_generic_blob_handler(void *user_data,
 		}
 
 		sys_cache_blob_info = (struct cam_sys_cache_config_request *)blob_data;
+		if (sys_cache_blob_info->num > CAM_ICP_SYS_CACHE_TYPE_MAX) {
+			CAM_ERR(CAM_ICP, "%s: Invalid num %u > %u",
+				ctx_data->ctx_id_string, sys_cache_blob_info->num,
+				CAM_ICP_SYS_CACHE_TYPE_MAX);
+			return -EINVAL;
+		}
+
 		scid_blob_size = sizeof(struct cam_sys_cache_config_request) +
 			((sys_cache_blob_info->num - 1) *
 			sizeof(struct cam_sys_cache_config));
@@ -7096,6 +7102,15 @@ static int cam_icp_packet_generic_blob_handler(void *user_data,
 							.staling_distance);
 					break;
 				}
+			}
+
+			if (!scid_match &&
+				sys_cache_cfg->num >= CAM_ICP_SYS_CACHE_TYPE_MAX) {
+				CAM_ERR(CAM_ICP,
+					"%s: scid table full (%u), dropping new scid %u",
+					ctx_data->ctx_id_string, sys_cache_cfg->num,
+					sys_cache_blob_info->sys_cache_config_flex[j].scid_id);
+				continue;
 			}
 
 			rc = cam_icp_llcc_sys_cache_config_util(
@@ -7784,6 +7799,13 @@ static int cam_icp_mgr_hw_dump(void *hw_priv, void *hw_dump_args)
 	remain_len = icp_dump_args.buf_len - dump_args->offset;
 	min_len = sizeof(struct cam_icp_dump_header) +
 			(CAM_ICP_DUMP_NUM_WORDS_MGR * sizeof(uint32_t));
+	if (remain_len < min_len) {
+		CAM_WARN(CAM_ICP, "[%s] dump buffer exhaust remain %zu min %u",
+			hw_mgr->hw_mgr_name, remain_len, min_len);
+		rc = -ENOSPC;
+		goto put_cpu_buf;
+	}
+
 	/* Dumping hw mgr info */
 	dst = (uint8_t *)icp_dump_args.cpu_addr + dump_args->offset;
 	hdr = (struct cam_icp_dump_header *)dst;
@@ -7805,6 +7827,13 @@ static int cam_icp_mgr_hw_dump(void *hw_priv, void *hw_dump_args)
 	remain_len = icp_dump_args.buf_len - dump_args->offset;
 	min_len = sizeof(struct cam_icp_dump_header) +
 			(CAM_ICP_DUMP_NUM_WORDS_REQ * sizeof(uint64_t));
+	if (remain_len < min_len) {
+		CAM_WARN(CAM_ICP, "[%s] dump buffer exhaust remain %zu min %u",
+			hw_mgr->hw_mgr_name, remain_len, min_len);
+		rc = -ENOSPC;
+		goto put_cpu_buf;
+	}
+
 	/* Dumping time info */
 	dst = (uint8_t *)icp_dump_args.cpu_addr + dump_args->offset;
 	hdr = (struct cam_icp_dump_header *)dst;
@@ -8334,6 +8363,10 @@ static int cam_icp_get_acquire_info_v1(struct cam_icp_hw_mgr *hw_mgr,
 		return -EFAULT;
 	}
 
+	acquire_info->secure_mode = icp_dev_acquire_info.secure_mode;
+	acquire_info->num_out_res = icp_dev_acquire_info.num_out_res;
+	acquire_info->dev_type = icp_dev_acquire_info.dev_type;
+
 	acquire_size_unified = sizeof(struct cam_icp_acquire_dev_info_unified) +
 		((icp_dev_acquire_info.num_out_res) *
 		sizeof(struct cam_icp_res_info_unified));
@@ -8463,6 +8496,10 @@ static int cam_icp_get_acquire_info_v2(struct cam_icp_hw_mgr *hw_mgr,
 		CAM_MEM_FREE(acquire_info);
 		return -EFAULT;
 	}
+
+	acquire_info->secure_mode = icp_dev_acquire_info_v2.secure_mode;
+	acquire_info->num_out_res = icp_dev_acquire_info_v2.num_out_res;
+	acquire_info->dev_type = icp_dev_acquire_info_v2.dev_type;
 
 	acquire_size_unified = sizeof(struct cam_icp_acquire_dev_info_unified) +
 		((icp_dev_acquire_info_v2.num_out_res) *

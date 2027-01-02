@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
 #include <linux/slab.h>
@@ -39,6 +39,7 @@
 #define CAM_TFE_SAFE_ENABLE 1
 #define SMMU_SE_TFE 0
 
+#define CAM_TFE_MGR_DUMP_STREAM_INFO_NUM_WORDS  3
 
 static struct cam_tfe_hw_mgr g_tfe_hw_mgr;
 
@@ -2615,6 +2616,14 @@ static int cam_tfe_classify_vote_info(
 			for (i = 0; i < bw_config->num_paths; i++) {
 				if (bw_config->axi_path[i].usage_data ==
 					CAM_ISP_TFE_USAGE_LEFT_PX) {
+					if (j >= CAM_CPAS_MAX_PATHS_PER_CLIENT) {
+						CAM_ERR(CAM_ISP,
+							"%s: Exceeded max paths %d",
+							__func__,
+							CAM_CPAS_MAX_PATHS_PER_CLIENT);
+						return -EINVAL;
+					}
+
 					memcpy(&isp_vote->axi_path[j],
 						&bw_config->axi_path[i],
 						sizeof(struct
@@ -2632,6 +2641,14 @@ static int cam_tfe_classify_vote_info(
 			for (i = 0; i < bw_config->num_paths; i++) {
 				if (bw_config->axi_path[i].usage_data ==
 					CAM_ISP_TFE_USAGE_RIGHT_PX) {
+					if (j >= CAM_CPAS_MAX_PATHS_PER_CLIENT) {
+						CAM_ERR(CAM_ISP,
+							"%s: Exceeded max paths %d",
+							__func__,
+							CAM_CPAS_MAX_PATHS_PER_CLIENT);
+						return -EINVAL;
+					}
+
 					memcpy(&isp_vote->axi_path[j],
 						&bw_config->axi_path[i],
 						sizeof(struct
@@ -2653,6 +2670,14 @@ static int cam_tfe_classify_vote_info(
 				CAM_AXI_PATH_DATA_IFE_RDI0) ==
 				(hw_mgr_res->res_id -
 				CAM_ISP_HW_TFE_IN_RDI0))) {
+				if (j >= CAM_CPAS_MAX_PATHS_PER_CLIENT) {
+					CAM_ERR(CAM_ISP,
+						"%s: Exceeded max paths %d",
+						__func__,
+						CAM_CPAS_MAX_PATHS_PER_CLIENT);
+					return -EINVAL;
+				}
+
 				memcpy(&isp_vote->axi_path[j],
 					&bw_config->axi_path[i],
 					sizeof(struct
@@ -2869,7 +2894,6 @@ static int cam_tfe_mgr_config_hw(void *hw_mgr_priv,
 	cdm_cmd->cookie               = cfg->request_id;
 	cdm_cmd->gen_irq_arb          = false;
 	cdm_cmd->genirq_buff          = &hw_update_data->kmd_cmd_buff_info;
-	cdm_cmd->fast_complete        = NULL;
 
 	for (i = 0; i < cfg->num_hw_update_entries; i++) {
 		cmd = (cfg->hw_update_entries + i);
@@ -5263,6 +5287,47 @@ static void *cam_tfe_mgr_user_dump_stream_info(
 	return addr;
 }
 
+static int cam_tfe_mgr_get_cid_for_vc_dt(struct cam_tfe_hw_mgr_ctx *ctx,
+	struct cam_isp_hw_cmd_args *isp_hw_cmd_args)
+{
+	struct cam_isp_hw_mgr_res     *hw_mgr_res;
+	struct cam_hw_intf            *hw_intf;
+	struct cam_csid_get_cid_for_vc_dt cid_lookup = {0};
+	int i, rc = 0;
+
+	cid_lookup.vc = isp_hw_cmd_args->u.cid_for_vc_dt.vc;
+	cid_lookup.dt = isp_hw_cmd_args->u.cid_for_vc_dt.dt;
+	isp_hw_cmd_args->u.cid_for_vc_dt.cid_valid = false;
+
+	list_for_each_entry(hw_mgr_res, &ctx->res_list_tfe_csid, list) {
+		for (i = 0; i < CAM_ISP_HW_SPLIT_MAX; i++) {
+			if (!hw_mgr_res->hw_res[i])
+				continue;
+
+			hw_intf = hw_mgr_res->hw_res[i]->hw_intf;
+			if (!hw_intf || !hw_intf->hw_ops.process_cmd)
+				continue;
+
+			rc = hw_intf->hw_ops.process_cmd(hw_intf->hw_priv,
+				CAM_IFE_CSID_CMD_GET_CID_FOR_VC_DT,
+				&cid_lookup, sizeof(cid_lookup));
+			if (!rc && cid_lookup.cid_valid) {
+				isp_hw_cmd_args->u.cid_for_vc_dt.cid =
+					cid_lookup.cid;
+				isp_hw_cmd_args->u.cid_for_vc_dt.cid_valid = true;
+				CAM_DBG(CAM_ISP, "vc:%d dt:%d -> cid:%d",
+					cid_lookup.vc, cid_lookup.dt,
+					cid_lookup.cid);
+				return 0;
+			}
+		}
+	}
+
+	CAM_DBG(CAM_ISP, "no cid for vc:%d dt:%d",
+		cid_lookup.vc, cid_lookup.dt);
+	return 0;
+}
+
 static int cam_tfe_mgr_cmd(void *hw_mgr_priv, void *cmd_args)
 {
 	int rc = 0;
@@ -5273,6 +5338,8 @@ static int cam_tfe_mgr_cmd(void *hw_mgr_priv, void *cmd_args)
 	struct cam_isp_hw_cmd_args *isp_hw_cmd_args = NULL;
 	struct cam_packet          *packet;
 	struct cam_tfe_comp_record_query *query_cmd;
+	struct cam_common_hw_dump_args *tfe_dump_args;
+	size_t min_len, remain_len;
 
 	if (!hw_mgr_priv || !cmd_args) {
 		CAM_ERR(CAM_ISP, "Invalid arguments");
@@ -5343,6 +5410,28 @@ static int cam_tfe_mgr_cmd(void *hw_mgr_priv, void *cmd_args)
 			rc = cam_tfe_hw_mgr_csiphy_clk_sync(ctx, isp_hw_cmd_args->cmd_data);
 			break;
 		case CAM_ISP_HW_MGR_DUMP_STREAM_INFO:
+			tfe_dump_args =
+				(struct cam_common_hw_dump_args *)isp_hw_cmd_args->cmd_data;
+
+			if (tfe_dump_args->buf_len <= tfe_dump_args->offset) {
+				CAM_WARN(CAM_ISP,
+					"TFE stream info: Dump buffer overshoot len %zu offset %zu",
+					tfe_dump_args->buf_len, tfe_dump_args->offset);
+				rc = -ENOSPC;
+				break;
+			}
+
+			min_len = sizeof(struct cam_common_hw_dump_header) +
+				CAM_TFE_MGR_DUMP_STREAM_INFO_NUM_WORDS * sizeof(int32_t);
+			remain_len = tfe_dump_args->buf_len - tfe_dump_args->offset;
+			if (remain_len < min_len) {
+				CAM_WARN(CAM_ISP,
+					"TFE stream info: Dump buffer exhaust remain %zu min %zu",
+					remain_len, min_len);
+				rc = -ENOSPC;
+				break;
+			}
+
 			rc = cam_common_user_dump_helper(
 					(void *)(isp_hw_cmd_args->cmd_data),
 					cam_tfe_mgr_user_dump_stream_info, ctx,
@@ -5353,6 +5442,9 @@ static int cam_tfe_mgr_cmd(void *hw_mgr_priv, void *cmd_args)
 				(struct cam_isp_hw_done_event_data *)(isp_hw_cmd_args->cmd_data));
 			break;
 		case CAM_ISP_HW_MGR_SET_DRV_INFO:
+			break;
+		case CAM_ISP_HW_MGR_GET_CID_FOR_VC_DT:
+			rc = cam_tfe_mgr_get_cid_for_vc_dt(ctx, isp_hw_cmd_args);
 			break;
 		default:
 			CAM_ERR(CAM_ISP, "Invalid HW mgr command:0x%x, ISP HW mgr cmd:0x%x",
@@ -5858,6 +5950,10 @@ static int cam_tfe_hw_mgr_handle_csid_event(
 		cam_tfe_hw_mgr_find_affected_ctx(&error_event_data,
 			event_info->hw_idx,
 			&recovery_data);
+		break;
+	}
+	case CAM_ISP_HW_ERROR_CSID_PKT_PAYLOAD_CORRUPTED: {
+		error_event_data.error_type = err_type;
 		break;
 	}
 	default:

@@ -42,18 +42,6 @@
 #define CSIPHY_QMARGIN_DEFAULT_STR   "default"
 #define SETTLE_CNT_ADJUSTMENT_OFFSET 10
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-#define CDR_Test_Mode 0
-#define CDR_Normal_Set_Mpde 1
-
-struct cdr_value {
-	signed int    cdr_val;
-	signed int    cdr_set_status;
-};
-
-static struct cdr_value input_cdr_value = {0,1};
-#endif
-
 struct g_csiphy_data {
 	void __iomem *base_address;
 	uint8_t is_3phase;
@@ -652,6 +640,7 @@ void cam_csiphy_query_cap(struct csiphy_device *csiphy_dev,
 	csiphy_cap->slot_info = soc_info->index;
 	csiphy_cap->version = csiphy_dev->hw_version;
 	csiphy_cap->clk_lane = csiphy_dev->clk_lane;
+	csiphy_cap->reserved = csiphy_dev->is_aggregator_rx;
 }
 
 int cam_csiphy_dump_status_reg(struct csiphy_device *csiphy_dev)
@@ -1525,13 +1514,8 @@ static inline void __cam_csiphy_compute_cdr_value(
 		*cdr_val -= csiphy_device->cdr_params.cdr_tolerance;
 }
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-static int oplus_cam_csiphy_cphy_data_rate_config(struct csiphy_device *csiphy_device, int32_t idx,
-	uint8_t datarate_variant_idx, int32_t input_cdr_val, int32_t cdr_set_status)
-#else
 static int cam_csiphy_cphy_data_rate_config(struct csiphy_device *csiphy_device, int32_t idx,
 	uint8_t datarate_variant_idx)
-#endif
 {
 	int i, j = 0, rc = 0;
 	unsigned int data_rate_idx;
@@ -1667,13 +1651,6 @@ static int cam_csiphy_cphy_data_rate_config(struct csiphy_device *csiphy_device,
 				(channel_type == CAM_CSIPHY_DATARATE_STANDARD_CHANNEL)) ||
 				reg_param_type == CSIPHY_CDR_LN_SETTINGS) {
 				int32_t cdr_val = reg_data;
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-				if (cdr_set_status == CDR_Test_Mode)
-				{
-					cdr_val = input_cdr_val;
-					CAM_DBG(CAM_CSIPHY, "[CDR MIPI]using cdr_val: %d from config, cdr_set_status: %d",cdr_val, cdr_set_status);
-				}
-#endif
 				struct cam_csiphy_dev_cdr_sweep_params *cdr_params =
 					&csiphy_device->cdr_params;
 
@@ -1757,6 +1734,35 @@ static int cam_csiphy_program_secure_mode(struct csiphy_device *csiphy_dev,
 	bool protect, int32_t offset, bool is_shutdown)
 {
 	int rc = 0;
+	int32_t orig_offset = offset;
+
+	/*
+	 * Sessions on an aggregator RX PHY share the PHY, so secure mode is
+	 * configured only by the first session and removed by the last one.
+	 */
+	if (csiphy_dev->is_aggregator_rx) {
+		if (protect) {
+			if (csiphy_dev->agg_secure_active) {
+				CAM_DBG(CAM_CSIPHY,
+					"PHY[%u] secure mode already configured by slot %d",
+					csiphy_dev->soc_info.index, csiphy_dev->agg_secure_slot);
+				return 0;
+			}
+		} else {
+			if (!csiphy_dev->agg_secure_active)
+				return 0;
+
+			if (!is_shutdown && csiphy_dev->start_dev_count) {
+				CAM_DBG(CAM_CSIPHY,
+					"PHY[%u] still in use by %u sessions, keep secure mode",
+					csiphy_dev->soc_info.index, csiphy_dev->start_dev_count);
+				return 0;
+			}
+
+			/* Use the info the secure mode was configured with */
+			offset = csiphy_dev->agg_secure_slot;
+		}
+	}
 
 	if (csiphy_dev->domain_id_security) {
 		if (!csiphy_dev->csiphy_info[offset].secure_info_updated) {
@@ -1784,17 +1790,16 @@ static int cam_csiphy_program_secure_mode(struct csiphy_device *csiphy_dev,
 			csiphy_dev->csiphy_info[offset].secure_info_updated = false;
 	}
 
+	if (csiphy_dev->is_aggregator_rx && !rc) {
+		csiphy_dev->agg_secure_active = protect;
+		csiphy_dev->agg_secure_slot = protect ? orig_offset : -1;
+	}
+
 	return rc;
 }
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-int32_t oplus_cam_csiphy_config_dev(struct csiphy_device *csiphy_dev,
-	int32_t dev_handle, uint8_t datarate_variant_idx,
-	int32_t input_cdr_val, int32_t cdr_set_status)
-#else
 int32_t cam_csiphy_config_dev(struct csiphy_device *csiphy_dev,
 	int32_t dev_handle, uint8_t datarate_variant_idx)
-#endif
 {
 	int32_t      rc = 0;
 	uint32_t     lane_enable = 0;
@@ -1882,11 +1887,7 @@ int32_t cam_csiphy_config_dev(struct csiphy_device *csiphy_dev,
 	lane_enable = csiphy_dev->csiphy_info[index].lane_enable;
 
 	if (csiphy_dev->csiphy_info[index].csiphy_3phase) {
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-		rc = oplus_cam_csiphy_cphy_data_rate_config(csiphy_dev, index, datarate_variant_idx, input_cdr_val, cdr_set_status);
-#else
 		rc = cam_csiphy_cphy_data_rate_config(csiphy_dev, index, datarate_variant_idx);
-#endif
 		if (rc) {
 			CAM_ERR(CAM_CSIPHY,
 				"Date rate specific configuration failed rc: %d",
@@ -1898,6 +1899,7 @@ int32_t cam_csiphy_config_dev(struct csiphy_device *csiphy_dev,
 	rc = cam_csiphy_get_settle_count(csiphy_dev, index, &settle_cnt);
 	if (rc)
 		return rc;
+	csiphy_dev->lanes_enabled = lane_enable;
 	skew_cal_enable = csiphy_dev->csiphy_info[index].mipi_flags;
 
 	for (i = 0; i < cfg_size; i++) {
@@ -1964,7 +1966,7 @@ void cam_csiphy_shutdown(struct csiphy_device *csiphy_dev)
 		for (i = 0; i < csiphy_dev->acquire_count; i++) {
 			param = &csiphy_dev->csiphy_info[i];
 
-			if (param->secure_mode)
+			if (param->secure_mode || csiphy_dev->agg_secure_active)
 				cam_csiphy_program_secure_mode(csiphy_dev,
 					CAM_SECURE_MODE_NON_SECURE, i, true);
 
@@ -2024,6 +2026,7 @@ void cam_csiphy_shutdown(struct csiphy_device *csiphy_dev)
 	}
 
 	csiphy_dev->ref_count = 0;
+	csiphy_dev->lanes_enabled = 0x0;
 	csiphy_dev->acquire_count = 0;
 	csiphy_dev->start_dev_count = 0;
 	csiphy_dev->csiphy_state = CAM_CSIPHY_INIT;
@@ -2086,6 +2089,8 @@ static int cam_csiphy_update_lane_selection(struct csiphy_device *csiphy, int in
 	else
 		lane_enable &= ~csiphy->csiphy_info[index].lane_enable;
 
+	csiphy->lanes_enabled = lane_enable;
+
 	CAM_INFO(CAM_CSIPHY, "lane_reg_addr: 0x%x, lane_assign: 0x%x, lane_enable: 0x%x, delay: %d",
 		lane_reg_addr, csiphy->csiphy_info[index].lane_assign, lane_enable, delay);
 
@@ -2095,6 +2100,50 @@ static int cam_csiphy_update_lane_selection(struct csiphy_device *csiphy, int in
 		usleep_range(delay, delay + 5);
 
 	return 0;
+}
+
+static void cam_csiphy_update_lane_assign_info(
+	struct csiphy_device *csiphy, int index, bool enable)
+{
+	int i = 0;
+
+	if (enable) {
+		for (i = 0; i < csiphy->session_max_device_support; i++) {
+			if (csiphy->lanes_assigned[i].lane_assign
+				== csiphy->csiphy_info[index].lane_assign){
+				csiphy->lanes_assigned[i].lane_assign_cnt++;
+				break;
+			}
+		}
+		if (i == csiphy->session_max_device_support) {
+			for (i = 0; i < csiphy->session_max_device_support; i++) {
+				if (csiphy->lanes_assigned[i].lane_assign_cnt == 0) {
+					csiphy->lanes_assigned[i].lane_assign =
+						csiphy->csiphy_info[index].lane_assign;
+					csiphy->lanes_assigned[i].lane_assign_cnt++;
+					break;
+				}
+			}
+		}
+	} else {
+		for (i = 0; i < csiphy->session_max_device_support; i++) {
+			if (csiphy->lanes_assigned[i].lane_assign
+				== csiphy->csiphy_info[index].lane_assign) {
+				csiphy->lanes_assigned[i].lane_assign_cnt--;
+				if (csiphy->lanes_assigned[i].lane_assign_cnt == 0) {
+					csiphy->lanes_assigned[i].lane_assign = 0;
+					cam_csiphy_update_lane_selection(csiphy, index, false);
+				}
+				break;
+			}
+		}
+	}
+
+	CAM_DBG(CAM_CSIPHY,
+		"lane_assign_cnt: 0%d, lane_assign: 0x%x, lanes_enabled: 0x%x",
+		csiphy->lanes_assigned[i].lane_assign_cnt,
+		csiphy->lanes_assigned[i].lane_assign,
+		csiphy->lanes_enabled);
 }
 
 static int __csiphy_cpas_configure_for_main_or_aon(
@@ -2564,21 +2613,6 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 	CAM_DBG(CAM_CSIPHY, "Opcode received: %d", cmd->op_code);
 	mutex_lock(&csiphy_dev->mutex);
 	switch (cmd->op_code) {
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	case CAM_SET_CDR_VALUE: {
-		rc = copy_from_user(&input_cdr_value, (void __user *)cmd->handle,
-			sizeof(input_cdr_value));
-		if (rc < 0) {
-			CAM_ERR(CAM_CSIPHY, "[CDR MIPI]Failed copying from User");
-			goto release_mutex;
-		}
-		else
-		{
-			CAM_DBG(CAM_CSIPHY, "[CDR MIPI]cdr_val: %d, cdr_set_status: %d",input_cdr_value.cdr_val,input_cdr_value.cdr_set_status);
-		}
-		break;
-	}
-#endif
 	case CAM_ACQUIRE_DEV: {
 		struct cam_sensor_acquire_dev csiphy_acq_dev;
 		struct cam_csiphy_acquire_dev_info csiphy_acq_params;
@@ -2661,18 +2695,31 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 			csiphy_dev->session_max_device_support = 1;
 		}
 
+		if (csiphy_dev->is_aggregator_rx)
+			csiphy_dev->session_max_device_support =
+				CSIPHY_MAX_INSTANCES_PER_AGGREG_RX_PHY;
+
 		bridge_params.ops = NULL;
 		bridge_params.session_hdl = csiphy_acq_dev.session_handle;
 		bridge_params.v4l2_sub_dev_flag = 0;
 		bridge_params.media_entity_flag = 0;
 		bridge_params.priv = csiphy_dev;
 		bridge_params.dev_id = CAM_CSIPHY;
-		index = csiphy_dev->acquire_count;
 		csiphy_acq_dev.device_handle =
 			cam_create_device_hdl(&bridge_params);
 		if (csiphy_acq_dev.device_handle <= 0) {
 			rc = -EFAULT;
 			CAM_ERR(CAM_CSIPHY, "Can not create device handle");
+			goto release_mutex;
+		}
+
+		for (index = 0; index < csiphy_dev->session_max_device_support; index++) {
+			if (csiphy_dev->csiphy_info[index].hdl_data.device_hdl == -1)
+				break;
+		}
+
+		if (index >= csiphy_dev->session_max_device_support) {
+			CAM_ERR(CAM_CSIPHY, "Index is invalid: %d", index);
 			goto release_mutex;
 		}
 
@@ -2778,6 +2825,16 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 			cam_csiphy_common_status_reg_dump(csiphy_dev, false);
 
 		if (--csiphy_dev->start_dev_count) {
+			if (csiphy_dev->is_aggregator_rx) {
+				cam_csiphy_update_lane_assign_info(csiphy_dev, offset, false);
+				CAM_INFO(CAM_CSIPHY,
+					"CAM_STOP_PHYDEV: %d dev_cnt: %u, slot: %d",
+					soc_info->index,
+					csiphy_dev->start_dev_count,
+					offset);
+				goto release_mutex;
+			}
+
 			if (param->secure_mode)
 				cam_csiphy_program_secure_mode(csiphy_dev,
 					CAM_SECURE_MODE_NON_SECURE, offset, false);
@@ -2815,7 +2872,7 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 			goto release_mutex;
 		}
 
-		if (param->secure_mode)
+		if (param->secure_mode || csiphy_dev->agg_secure_active)
 			cam_csiphy_program_secure_mode(csiphy_dev, CAM_SECURE_MODE_NON_SECURE,
 				offset, false);
 
@@ -2884,7 +2941,8 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 			goto release_mutex;
 		}
 
-		if (csiphy_dev->csiphy_info[offset].secure_mode)
+		if (csiphy_dev->csiphy_info[offset].secure_mode ||
+			csiphy_dev->agg_secure_active)
 			cam_csiphy_program_secure_mode(
 				csiphy_dev,
 				CAM_SECURE_MODE_NON_SECURE, offset, false);
@@ -3006,6 +3064,21 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 		cam_csiphy_get_settle_count(csiphy_dev, offset, &settle_cnt);
 
 		if (csiphy_dev->start_dev_count) {
+			if (csiphy_dev->is_aggregator_rx) {
+				cam_csiphy_update_lane_assign_info(csiphy_dev, offset, true);
+				if ((csiphy_dev->lanes_enabled
+					& csiphy_dev->csiphy_info[offset].lane_enable)
+					== csiphy_dev->csiphy_info[offset].lane_enable) {
+					csiphy_dev->start_dev_count++;
+					CAM_INFO(CAM_CSIPHY,
+						"CAM_START_PHYDEV: %d dev_cnt: %u, slot: %d",
+						soc_info->index,
+						csiphy_dev->start_dev_count,
+						offset);
+					goto release_mutex;
+				}
+			}
+
 			clk_vote_level_high =
 				csiphy_dev->ctrl_reg->getclockvoting(csiphy_dev, offset);
 			clk_vote_level_low = clk_vote_level_high;
@@ -3079,13 +3152,8 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 			}
 
 			if (csiphy_dev->csiphy_info[offset].csiphy_3phase) {
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-				rc = oplus_cam_csiphy_cphy_data_rate_config(
-					csiphy_dev, offset, data_rate_variant_idx, input_cdr_value.cdr_val, input_cdr_value.cdr_set_status);
-#else
 				rc = cam_csiphy_cphy_data_rate_config(
 					csiphy_dev, offset, data_rate_variant_idx);
-#endif
 				if (rc) {
 					CAM_ERR(CAM_CSIPHY,
 						"Data rate specific configuration failed rc: %d",
@@ -3182,11 +3250,7 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 				CAM_CSIPHY_PRGM_INDVDL);
 		}
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-		rc = oplus_cam_csiphy_config_dev(csiphy_dev, config.dev_handle, data_rate_variant_idx, input_cdr_value.cdr_val, input_cdr_value.cdr_set_status);
-#else
 		rc = cam_csiphy_config_dev(csiphy_dev, config.dev_handle, data_rate_variant_idx);
-#endif
 		if (rc < 0) {
 			CAM_ERR(CAM_CSIPHY, "cam_csiphy_config_dev failed");
 			cam_csiphy_disable_hw(csiphy_dev, offset);

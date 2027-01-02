@@ -202,8 +202,9 @@ struct cam_eeprom_ctrl_t {
 	uint8_t change_cci;
 	struct camera_io_master io_master_info_ois;
 	struct mutex *actuator_ois_eeprom_merge_mutex;
-	uint8_t eeprom_function;
 #endif
+
+
 };
 
 int32_t cam_eeprom_update_i2c_info(struct cam_eeprom_ctrl_t *e_ctrl,

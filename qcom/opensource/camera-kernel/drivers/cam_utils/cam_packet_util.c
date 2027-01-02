@@ -62,9 +62,6 @@ int cam_packet_util_validate_cmd_desc(struct cam_cmd_buf_desc *cmd_desc)
 
 	return 0;
 }
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(cam_packet_util_validate_cmd_desc);
-#endif
 
 int cam_packet_util_validate_packet(struct cam_packet *packet,
 	size_t remain_len)
@@ -108,9 +105,6 @@ int cam_packet_util_validate_packet(struct cam_packet *packet,
 
 	return 0;
 }
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-EXPORT_SYMBOL(cam_packet_util_validate_packet);
-#endif
 
 int cam_packet_util_copy_pkt_to_kmd(struct cam_packet *packet_u, struct cam_packet **packet,
 		size_t remain_len)
@@ -154,6 +148,7 @@ int cam_packet_util_get_kmd_buffer(struct cam_packet *packet,
 	int                      rc = 0;
 	size_t                   len = 0;
 	size_t                   remain_len = 0;
+	size_t                   kmd_buf_size = 0;
 	struct cam_cmd_buf_desc *cmd_desc;
 	uint32_t                *cpu_addr;
 
@@ -182,6 +177,13 @@ int cam_packet_util_get_kmd_buffer(struct cam_packet *packet,
 	if (rc)
 		return rc;
 
+	if (cmd_desc->offset % sizeof(*cpu_addr) ||
+		packet->kmd_cmd_buf_offset % sizeof(*cpu_addr)) {
+		CAM_ERR(CAM_UTIL, "Unaligned command offset %u or KMD offset %u",
+			cmd_desc->offset, packet->kmd_cmd_buf_offset);
+		return -EINVAL;
+	}
+
 	rc = cam_packet_util_get_cmd_mem_addr(cmd_desc->mem_handle, &cpu_addr,
 		&len);
 	if (rc)
@@ -197,9 +199,19 @@ int cam_packet_util_get_kmd_buffer(struct cam_packet *packet,
 	}
 
 	remain_len -= (size_t)cmd_desc->offset;
-	if ((size_t)packet->kmd_cmd_buf_offset >= remain_len ||
-		(size_t)(cmd_desc->size - cmd_desc->length) >=
-		(remain_len - packet->kmd_cmd_buf_offset)) {
+	if ((size_t)packet->kmd_cmd_buf_offset >= cmd_desc->size ||
+		(size_t)packet->kmd_cmd_buf_offset >= remain_len) {
+		CAM_ERR(CAM_UTIL,
+			"Invalid kmd cmd buf offset: %d remain_len: %d cmd offset: %d size: %d length: %d",
+			packet->kmd_cmd_buf_offset, remain_len,
+			cmd_desc->offset, cmd_desc->size, cmd_desc->length);
+		rc = -EINVAL;
+		goto rel_kmd_buf;
+	}
+	kmd_buf_size = (packet->kmd_cmd_buf_offset > cmd_desc->length) ?
+		(cmd_desc->size - packet->kmd_cmd_buf_offset) :
+		(cmd_desc->size - cmd_desc->length);
+	if (kmd_buf_size > (remain_len - packet->kmd_cmd_buf_offset)) {
 		CAM_ERR(CAM_UTIL,
 			"Invalid kmd cmd buf offset: %d remain_len: %d cmd offset: %d size: %d length: %d",
 			packet->kmd_cmd_buf_offset, remain_len,
@@ -209,9 +221,8 @@ int cam_packet_util_get_kmd_buffer(struct cam_packet *packet,
 	}
 
 	cpu_addr += (cmd_desc->offset / 4) + (packet->kmd_cmd_buf_offset / 4);
-	CAM_DBG(CAM_UTIL, "total size %d, cmd size: %d, KMD buffer size: %d",
-		cmd_desc->size, cmd_desc->length,
-		cmd_desc->size - cmd_desc->length);
+	CAM_DBG(CAM_UTIL, "total size %d, cmd size: %d, KMD buffer size: %zu",
+		cmd_desc->size, cmd_desc->length, kmd_buf_size);
 	CAM_DBG(CAM_UTIL, "hdl 0x%x, cmd offset %d, kmd offset %d, addr 0x%pK",
 		cmd_desc->mem_handle, cmd_desc->offset,
 		packet->kmd_cmd_buf_offset, cpu_addr);
@@ -219,7 +230,7 @@ int cam_packet_util_get_kmd_buffer(struct cam_packet *packet,
 	kmd_buf->cpu_addr   = cpu_addr;
 	kmd_buf->handle     = cmd_desc->mem_handle;
 	kmd_buf->offset     = cmd_desc->offset + packet->kmd_cmd_buf_offset;
-	kmd_buf->size       = cmd_desc->size - cmd_desc->length;
+	kmd_buf->size       = kmd_buf_size;
 	kmd_buf->used_bytes = 0;
 	return rc;
 

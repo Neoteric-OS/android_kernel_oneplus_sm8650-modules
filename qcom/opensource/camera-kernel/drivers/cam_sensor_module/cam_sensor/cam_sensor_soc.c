@@ -12,10 +12,10 @@
 #include <cam_req_mgr_util.h>
 #include "cam_sensor_soc.h"
 #include "cam_soc_util.h"
-#include "cam_mem_mgr_api.h"
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
-#include "oplus_cam_sensor.h"
+#include "oplus_cam_sensor_core.h"
 #endif
+#include "cam_mem_mgr_api.h"
 
 int32_t cam_sensor_get_sub_module_index(struct device_node *of_node,
 	struct cam_sensor_board_info *s_info)
@@ -141,14 +141,44 @@ static int32_t cam_sensor_driver_get_dt_data(struct cam_sensor_ctrl_t *s_ctrl)
 	struct device_node *of_node = s_ctrl->of_node;
 	struct device_node *of_parent = NULL;
 	struct cam_hw_soc_info *soc_info = &s_ctrl->soc_info;
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	oplus_sensor_sony_get_vsync_data(of_node,&s_ctrl->vsync_info);
-#endif
+
 	s_ctrl->sensordata = CAM_MEM_ZALLOC(sizeof(*sensordata), GFP_KERNEL);
 	if (!s_ctrl->sensordata)
 		return -ENOMEM;
 
 	sensordata = s_ctrl->sensordata;
+
+	if (of_device_is_compatible(of_node, "qcom,cam-gmsl-sensor")) {
+		struct device_node *endpoint, *remote;
+		struct device_node *parent_node;
+
+		endpoint = of_graph_get_next_endpoint(of_node, NULL);
+		if (!endpoint) {
+			CAM_ERR(CAM_SENSOR, "No local endpoint found for GMSL sensor!");
+			return -EINVAL;
+		}
+
+		remote = of_graph_get_remote_port(endpoint);
+		if (!remote) {
+			CAM_ERR(CAM_SENSOR, "No remote endpoint found");
+			of_node_put(endpoint);
+			return -EINVAL;
+		}
+
+		parent_node = of_get_parent(remote);
+		if (!parent_node) {
+			CAM_ERR(CAM_SENSOR, "No deserializer node found");
+			of_node_put(remote);
+			of_node_put(endpoint);
+			return -EINVAL;
+		}
+
+		CAM_DBG(CAM_SENSOR, "This is а GMSL sensor with parent_node %px",
+			parent_node);
+
+		soc_info->is_child_node = true;
+		soc_info->parent_node = parent_node;
+	}
 
 	rc = cam_soc_util_get_dt_properties(soc_info);
 	if (rc < 0) {
@@ -223,8 +253,11 @@ static int32_t cam_sensor_driver_get_dt_data(struct cam_sensor_ctrl_t *s_ctrl)
 
 	if (s_ctrl->io_master_info.master_type == CCI_MASTER) {
 
+		struct device_node *local_of_node =
+			soc_info->is_child_node ? soc_info->parent_node : of_node;
+
 		/* Get CCI master */
-		if (of_property_read_u32(of_node, "cci-master",
+		if (of_property_read_u32(local_of_node, "cci-master",
 			&s_ctrl->cci_i2c_master)) {
 			/* Set default master 0 */
 			s_ctrl->cci_i2c_master = MASTER_0;
@@ -232,7 +265,7 @@ static int32_t cam_sensor_driver_get_dt_data(struct cam_sensor_ctrl_t *s_ctrl)
 		CAM_DBG(CAM_SENSOR, "cci-master %d",
 			s_ctrl->cci_i2c_master);
 
-		of_parent = of_get_parent(of_node);
+		of_parent = of_get_parent(local_of_node);
 		if (of_property_read_u32(of_parent, "cell-index",
 				&s_ctrl->cci_num) < 0)
 			/* Set default master 0 */
@@ -281,6 +314,9 @@ static int32_t cam_sensor_driver_get_dt_data(struct cam_sensor_ctrl_t *s_ctrl)
 			s_ctrl->aon_camera_id = NOT_AON_CAM;
 		}
 	}
+#ifdef OPLUS_FEATURE_CAMERA_COMMON
+	cam_sensor_get_dt_data(s_ctrl);
+#endif
 
 	rc = cam_sensor_util_aon_registration(
 		s_ctrl->sensordata->subdev_id[SUB_MODULE_CSIPHY],

@@ -23,7 +23,7 @@
 #define MAX_POWER_CONFIG                       12
 #define MAX_PER_FRAME_ARRAY                    32
 #define BATCH_SIZE_MAX                         16
-#define CAM_I3C_DEV_PROBE_TIMEOUT_MS           10
+#define CAM_I3C_DEV_PROBE_TIMEOUT_MS           5000
 #define CAM_I3C_DEV_PROBE_TIMEOUT_US          (CAM_I3C_DEV_PROBE_TIMEOUT_MS * 1000)
 #define I3C_SENSOR_DEV_ID_DT_PATH              "/soc/qcom,cam-i3c-id-table"
 #define MAX_I3C_DEVICE_ID_ENTRIES              (MAX_CAMERAS * 2)
@@ -111,6 +111,26 @@ enum msm_camera_power_seq_type {
 	SENSOR_CUSTOM_GPIO1,
 	SENSOR_CUSTOM_GPIO2,
 	SENSOR_VANA1,
+	SENSOR_CUSTOM_GPIO3,
+	SENSOR_CUSTOM_GPIO4,
+	SENSOR_CUSTOM_GPIO5,
+	SENSOR_CUSTOM_GPIO6,
+	SENSOR_CUSTOM_GPIO7,
+	SENSOR_CUSTOM_GPIO8,
+	SENSOR_CUSTOM_GPIO9,
+	SENSOR_CUSTOM_GPIO10,
+	SENSOR_CUSTOM_GPIO11,
+	SENSOR_CUSTOM_GPIO12,
+	SENSOR_CCI_TIMER_0,
+	SENSOR_CCI_TIMER_1,
+	SENSOR_CCI_TIMER_2,
+	SENSOR_CCI_TIMER_3,
+	SENSOR_CCI_TIMER_4,
+	SENSOR_CCI_TIMER_5,
+	SENSOR_CCI_TIMER_6,
+	SENSOR_CCI_TIMER_7,
+	SENSOR_CCI_TIMER_8,
+	SENSOR_CCI_TIMER_9,
 	SENSOR_SEQ_TYPE_MAX,
 };
 
@@ -163,7 +183,12 @@ enum cam_sensor_i2c_cmd_type {
 	CAM_SENSOR_I2C_WRITE_SEQ,
 	CAM_SENSOR_I2C_READ_RANDOM,
 	CAM_SENSOR_I2C_READ_SEQ,
-	CAM_SENSOR_I2C_POLL
+	CAM_SENSOR_I2C_POLL,
+	CAM_SENSOR_I2C_SET_I2C_INFO,
+	CAM_SENSOR_I2C_READ_APPEND_WRITE,
+	CAM_SENSOR_I2C_SEQUENTIAL_XFER_LOCK,
+	CAM_SENSOR_I2C_SEQUENTIAL_XFER_UNLOCK,
+	CAM_SENSOR_I2C_GPIO_CTL
 };
 
 struct common_header {
@@ -242,6 +267,8 @@ struct cam_sensor_i2c_seq_reg {
 struct i2c_settings_list {
 	struct cam_sensor_i2c_reg_setting i2c_settings;
 	struct cam_sensor_i2c_seq_reg seq_settings;
+	struct cam_cmd_i2c_info slave_info;
+	struct cam_cmd_i2c_sequential_xfer seq_xfer;
 	enum cam_sensor_i2c_cmd_type op_code;
 	struct list_head list;
 };
@@ -265,12 +292,12 @@ struct i2c_data_settings {
 	struct i2c_settings_array *bubble_update;
 	struct i2c_settings_array reg_bank_unlock_settings;
 	struct i2c_settings_array reg_bank_lock_settings;
+	struct i2c_settings_array immediate_settings;
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 	struct i2c_settings_array resolution_settings;
 	struct i2c_settings_array lsc_settings;
 	struct i2c_settings_array qsc_settings;
 	struct i2c_settings_array awbotp_settings;
-	struct i2c_settings_array spc_settings;
 	struct i2c_settings_array pdc_settings;
 #endif
 };
@@ -291,6 +318,7 @@ struct cam_camera_slave_info {
 	uint32_t sensor_id_reg_addr;
 	uint32_t sensor_id;
 	uint32_t sensor_id_mask;
+	uint8_t  i2c_freq_mode;
 };
 
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
@@ -326,6 +354,17 @@ enum msm_sensor_camera_id_t {
 	CAMERA_13,
 	CAMERA_14,
 	CAMERA_15,
+	CAMERA_16,
+	CAMERA_17,
+	CAMERA_18,
+	CAMERA_19,
+	CAMERA_20,
+	CAMERA_21,
+	CAMERA_22,
+	CAMERA_23,
+	CAMERA_24,
+	CAMERA_25,
+	CAMERA_26,
 	MAX_CAMERAS,
 };
 
@@ -374,9 +413,6 @@ enum msm_camera_vreg_name_t {
 	CAM_VAF,
 	CAM_V_CUSTOM1,
 	CAM_V_CUSTOM2,
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	CAM_VANA1,
-#endif
 	CAM_VREG_MAX,
 };
 

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * Copyright (c) 2022-2024, Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
 #ifndef _CAM_IFE_HW_MGR_H_
@@ -30,8 +30,9 @@ enum cam_ife_ctx_master_type {
 };
 
 /* IFE resource constants */
-#define CAM_IFE_HW_IN_RES_MAX            (CAM_ISP_IFE_IN_RES_MAX & 0xFF)
-#define CAM_IFE_HW_RES_POOL_MAX          64
+#define CAM_IFE_HW_IN_RES_MAX                 (CAM_ISP_IFE_IN_RES_MAX & 0xFF)
+#define CAM_IFE_HW_RES_POOL_MAX               64
+#define CAM_IFE_HW_STREAM_GRP_RES_POOL_MAX    32
 
 /* IFE_HW_MGR ctx config */
 #define CAM_IFE_CTX_CFG_FRAME_HEADER_TS   BIT(0)
@@ -66,6 +67,9 @@ enum cam_ife_ctx_master_type {
 /* Trigger single out of sync debugfs */
 #define CAM_IFE_CTX_TRIGGER_SINGLE_OUT_OF_SYNC_CFG 1
 
+/* Number of stream group cfg to allocate once */
+#define CAM_ISP_STREAM_GROUP_CFG_NUM   1
+
 /**
  * struct cam_ife_hw_mgr_debug - contain the debug information
  *
@@ -84,7 +88,6 @@ enum cam_ife_ctx_master_type {
  * @sfe_perf_counter_val:      sfe perf counter values
  * @csid_domain_id_value:      Value of domain id to set on CSID
  * @csid_out_of_sync_simul:    Controls out of sync simulation
- * @force_acq_csid:            Acquire specific csid
  * @enable_req_dump:           Enable request dump on HW errors
  * @per_req_reg_dump:          Enable per request reg dump
  * @disable_ubwc_comp:         Disable UBWC compression
@@ -117,7 +120,6 @@ struct cam_ife_hw_mgr_debug {
 	uint32_t       csid_out_of_sync_simul;
 	uint32_t      *ife_bus_wr_perf_counter_val;
 	uint32_t      *sfe_bus_wr_perf_counter_val;
-	uint32_t       force_acq_csid;
 	bool           enable_req_dump;
 	bool           per_req_reg_dump;
 	bool           disable_ubwc_comp;
@@ -249,6 +251,8 @@ struct cam_ife_hw_mgr_ctx_scratch_buf_info {
  *                         only rdi and PD resource without PIX port.
  * @dynamic_drv_supported: Indicate if the dynamic drv is supported
  * @skip_reg_dump_buf_put: Set if put_cpu_buf for reg dump buf is already called
+ * @per_port_en:             Indicates if per port feature is enabled or not
+ * @multi_stream_perport:    Indicates if sensor has more than one stream per port
  *
  */
 struct cam_ife_hw_mgr_ctx_flags {
@@ -273,6 +277,8 @@ struct cam_ife_hw_mgr_ctx_flags {
 	bool   rdi_pd_context;
 	bool   dynamic_drv_supported;
 	bool   skip_reg_dump_buf_put;
+	bool   per_port_en;
+	bool   multi_stream_perport;
 };
 
 /**
@@ -330,6 +336,18 @@ struct cam_cmd_buf_desc_addr_len {
 	size_t    buf_size;
 };
 
+/** struct cam_ife_virtual_rdi_mapping - mapping table between UMd and KMD RDI resources
+ *
+ * @rdi_path_count           : indicates how many rdi paths are acquired for this sensor
+ * @virtual_rdi              : requested virtual RDI port by UMD
+ * @acquired_rdi             : acquired RDI port by KMD
+ */
+struct cam_ife_virtual_rdi_mapping {
+	uint32_t   rdi_path_count;
+	uint32_t   virtual_rdi[CAM_ISP_STREAM_CFG_MAX];
+	uint32_t   acquired_rdi[CAM_ISP_STREAM_CFG_MAX];
+};
+
 /**
  * struct cam_ife_hw_mgr_ctx - IFE HW manager Context object
  *
@@ -338,6 +356,8 @@ struct cam_cmd_buf_desc_addr_len {
  * @ctx_index:              acquired context id.
  * @left_hw_idx:            hw index for master core [left]
  * @right_hw_idx:           hw index for slave core [right]
+ * @sfe_left_hw_idx:        hw index for sfe master core [left]
+ * @sfe_right_hw_idx:       hw index for sfe slave core [right]
  * @hw_mgr:                 IFE hw mgr which owns this context
  * @res_list_csid:          CSID resource list
  * @res_list_ife_src:       IFE input resource list
@@ -391,14 +411,14 @@ struct cam_cmd_buf_desc_addr_len {
  * @recovery_req_id:        The request id on which overflow recovery happens
  * @drv_path_idle_en:       Path idle enable value for DRV
  * @major_version:          Major version for acquire
- * @vfe_bus_comp_grp:       VFE composite group placeholder
- * @sfe_bus_comp_grp:       SFE composite group placeholder
+ * @sensor_id:              Sensor id for context
  * @cdm_done_ts:            CDM callback done timestamp
  * @is_hw_ctx_acq:          If acquire for ife ctx is having hw ctx acquired
  * @acq_hw_ctxt_src_dst_map: Src to dst hw ctxt map for acquired pixel paths
  * @pri_rdi_out_res:         Primary RDI res for RDI only cases
  * @drv_info:                Array to include the per request drv info
  * @is_init_drv_cfg_received: Indicate if init drv config has received
+ * @mapping_table:          mapping between virtual rdi and acquired rdi
  */
 struct cam_ife_hw_mgr_ctx {
 	struct list_head                           list;
@@ -462,15 +482,10 @@ struct cam_ife_hw_mgr_ctx {
 	uint64_t                                   recovery_req_id;
 	uint32_t                                   drv_path_idle_en;
 	uint32_t                                   major_version;
-	struct cam_isp_context_comp_record        *vfe_bus_comp_grp;
-	struct cam_isp_context_comp_record        *sfe_bus_comp_grp;
+	uint32_t                                   sensor_id;
 	struct timespec64                          cdm_done_ts;
 	bool                                       is_hw_ctx_acq;
 	uint32_t                                   acq_hw_ctxt_src_dst_map[CAM_ISP_MULTI_CTXT_MAX];
-	uint32_t                                   pri_rdi_out_res;
-	struct cam_isp_hw_per_req_info             per_req_info[MAX_DRV_REQUEST_DEPTH];
-	uint8_t                                    wr_per_req_index;
-	bool                                       is_init_drv_cfg_received;
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 	uint64_t                                   rdi0_sof_timestamp;
 	uint64_t                                   rdi0_eof_timestamp;
@@ -479,7 +494,13 @@ struct cam_ife_hw_mgr_ctx {
 	uint64_t                                   sof_to_sof;
 	uint32_t                                   error_cnt_after_recovery;
 #endif
-
+	uint32_t                                   pri_rdi_out_res;
+	struct cam_isp_hw_per_req_info             per_req_info[MAX_DRV_REQUEST_DEPTH];
+	uint8_t                                    wr_per_req_index;
+	bool                                       is_init_drv_cfg_received;
+	struct cam_ife_virtual_rdi_mapping         mapping_table;
+	uint32_t                                   vfe_bus_comp_grp_hw_idx_mask;
+	uint32_t                                   sfe_bus_comp_grp_hw_idx_mask;
 };
 
 /**
@@ -602,6 +623,12 @@ enum cam_isp_irq_inject_common_param_pos {
  * @ife_devices:           IFE device instances array. This will be filled by
  *                         HW layer during initialization
  * @sfe_devices:           SFE device instance array
+ * @vfe_bus_comp_grp:      VFE bus composite group records, indexed by VFE hw_idx
+ * @sfe_bus_comp_grp:      SFE bus composite group records, indexed by SFE hw_idx
+ * @vfe_bus_comp_grp_ref_cnt: Number of contexts currently holding a reference on
+ *                         vfe_bus_comp_grp[hw_idx], indexed by VFE hw_idx
+ * @sfe_bus_comp_grp_ref_cnt: Number of contexts currently holding a reference on
+ *                         sfe_bus_comp_grp[hw_idx], indexed by SFE hw_idx
  * @ctx_mutex:             mutex for the hw context pool
  * @free_ctx_list:         free hw context list
  * @used_ctx_list:         used hw context list
@@ -632,6 +659,10 @@ struct cam_ife_hw_mgr {
 	struct cam_isp_hw_intf_data   *ife_devices[CAM_IFE_HW_NUM_MAX];
 	struct cam_isp_hw_intf_data   *sfe_devices[CAM_SFE_HW_NUM_MAX];
 	struct cam_soc_reg_map        *cdm_reg_map[CAM_IFE_HW_NUM_MAX];
+	struct cam_isp_context_comp_record *vfe_bus_comp_grp[CAM_IFE_HW_NUM_MAX];
+	struct cam_isp_context_comp_record *sfe_bus_comp_grp[CAM_SFE_HW_NUM_MAX];
+	uint32_t                            vfe_bus_comp_grp_ref_cnt[CAM_IFE_HW_NUM_MAX];
+	uint32_t                            sfe_bus_comp_grp_ref_cnt[CAM_SFE_HW_NUM_MAX];
 
 	struct mutex                     ctx_mutex;
 	atomic_t                         active_ctx_cnt;
@@ -660,6 +691,113 @@ struct cam_ife_hw_mgr {
 	bool                             csid_camif_irq_support;
 	bool                             cam_ddr_drv_support;
 	bool                             cam_clk_drv_support;
+};
+
+/**
+ * struct cam_ife_hw_mgr_sensor_stream_config  -  camera sensor stream configurations
+ *
+ * @priv                        : Context data
+ * @sensor_id                   : camera sensor unique index
+ * @num_valid_vc_dt_pxl         : valid vc and dt for pxl path
+ * @num_valid_vc_dt_rdi         : valid vc and dt in array for rdi path
+ * @pxl_vc                      : input virtual channel number for pxl path
+ * @pxl_dt                      : input data type number for pxl path
+ * @ppp_vc                      : input virtual channel number for ppp path
+ * @ppp_dt                      : input data type number for ppp path
+ * @lcr_vc                      : input virtual channel number for lcr path
+ * @lcr_dt                      : input data type number for lcr path
+ * @rdi_vc                      : input virtual channel number for rdi path
+ * @rdi_dt                      : input data type number for rdi path
+ * @decode_format               : input data format
+ * @color_filter_arrangement    : indicates YUV CHROMA Downscale conversion enabled
+ * @rdi_vc_dt_updated           : Indicates count of rdi vc-dt associated to any hw res
+ * @pxl_vc_dt_updated           : Indicates if pxl vc-dt is associated to any hw res
+ * @lcr_vc_dt_updated           : Indicates if lcr vc-dt associated to any hw res
+ * @ppp_vc_dt_updated           : Indicates if ppp vc-dt is associated to any hw res
+ * @acquired                    : indicates whether acquire is done for this sensor id
+ * @is_streamon                 : indicates whether streamon is done for this sensor id
+ */
+struct cam_ife_hw_mgr_sensor_stream_config {
+	void                                      *priv;
+	uint32_t                                   sensor_id;
+	uint32_t                                   num_valid_vc_dt_pxl;
+	uint32_t                                   num_valid_vc_dt_rdi;
+	uint32_t                                   num_valid_vc_dt_ppp;
+	uint32_t                                   num_valid_vc_dt_lcr;
+	uint32_t                                   pxl_vc;
+	uint32_t                                   pxl_dt;
+	uint32_t                                   ppp_vc;
+	uint32_t                                   ppp_dt;
+	uint32_t                                   lcr_vc;
+	uint32_t                                   lcr_dt;
+	uint32_t                                   rdi_vc[CAM_ISP_VC_DT_CFG];
+	uint32_t                                   rdi_dt[CAM_ISP_VC_DT_CFG];
+	uint32_t                                   decode_format;
+	uint32_t                                   color_filter_arrangement;
+	uint32_t                                   rdi_vc_dt_updated;
+	bool                                       pxl_vc_dt_updated;
+	uint32_t                                   lcr_vc_dt_updated;
+	bool                                       ppp_vc_dt_updated;
+	bool                                       acquired;
+	bool                                       is_streamon;
+};
+
+
+/**
+ * struct cam_ife_hw_mgr_stream_grp_config  -  camera sensor stream group configurations
+ *
+ * @res_type                    : input resource type
+ * @lane_type                   : lane type: c-phy or d-phy.
+ * @lane_num                    : active lane number
+ * @lane_cfg                    : lane configurations: 4 bits per lane
+ * @feature_mask                : feature flag
+ * @acquire_cnt                 : count of number of acquire calls
+ * @stream_cfg_cnt              : number of sensor configurations for pxl and rdi paths
+ * @rdi_stream_cfg_cnt          : number of sensor configurations for only rdi path
+ * @rdi_yuv_conversion_stream_cnt: number of rdi streams that need yuv conversion paths
+ * @hw_ctx_cnt                  : count of number of hw ctx
+ * @stream_on_cnt               : count of number of streamon calls for this ife device
+ * @res_ife_csid_list           : CSID resource list
+ * @res_ife_src_list            : IFE input resource list
+ * @res_list_ife_out            : IFE output resources array
+ * @lock                        : mutex lock
+ * @free_res_list               : Free resources list for the branch node
+ * @acquired_hw_idx             : Index of acquired HW
+ * @res_pool                    : memory storage for the free resource list
+ * @mapping_table               : mapping table between UMd and KMD RDI resources
+ * @stream_cfg                  : stream config data
+ */
+struct cam_ife_hw_mgr_stream_grp_config {
+	uint32_t                                      res_type;
+	uint32_t                                      lane_type;
+	uint32_t                                      lane_num;
+	uint32_t                                      lane_cfg;
+	uint32_t                                      feature_mask;
+	uint32_t                                      acquire_cnt;
+	uint32_t                                      stream_cfg_cnt;
+	uint32_t                                      rdi_stream_cfg_cnt;
+	uint32_t                                      rdi_yuv_conversion_stream_cnt;
+	uint32_t                                      hw_ctx_cnt;
+	uint32_t                                      stream_on_cnt;
+	struct list_head                              res_ife_csid_list;
+	struct list_head                              res_ife_src_list;
+	struct cam_isp_hw_mgr_res                    *res_list_ife_out;
+	struct mutex                                  lock;
+	struct list_head                              free_res_list;
+	uint32_t                                      acquired_hw_idx;
+	struct cam_isp_hw_mgr_res                     res_pool[CAM_IFE_HW_STREAM_GRP_RES_POOL_MAX];
+	struct cam_ife_hw_mgr_sensor_stream_config    stream_cfg[CAM_ISP_STREAM_CFG_MAX];
+};
+
+/**
+ * struct cam_ife_hw_mgr_sensor_grp_cfg  -  sensor group configurations
+ *
+ * @num_grp_cfg                 : count of total active group configs
+ * @grp_cfg                     : stream group data
+ */
+struct cam_ife_hw_mgr_sensor_grp_cfg {
+	uint32_t                                  num_grp_cfg;
+	struct cam_ife_hw_mgr_stream_grp_config  *grp_cfg[CAM_ISP_STREAM_GROUP_CFG_MAX];
 };
 
 /**

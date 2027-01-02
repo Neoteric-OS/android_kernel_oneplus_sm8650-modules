@@ -518,6 +518,8 @@ int cam_vfe_process_cmd(void *hw_priv, uint32_t cmd_type,
 	case CAM_ISP_HW_CMD_GET_SET_PRIM_SOF_TS_ADDR:
 	case CAM_ISP_HW_CMD_FCG_CONFIG:
 	case CAM_ISP_HW_CMD_SOF_IRQ_DEBUG:
+	case CAM_ISP_HW_CMD_UPDATE_VFE_SRC_RES_DATA:
+	case CAM_ISP_HW_CMD_UPDATE_VFE_SRC_RES_IRQ_MASK:
 		rc = core_info->vfe_top->hw_ops.process_cmd(
 			core_info->vfe_top->top_priv, cmd_type, cmd_args,
 			arg_size);
@@ -544,6 +546,8 @@ int cam_vfe_process_cmd(void *hw_priv, uint32_t cmd_type,
 	case CAM_ISP_HW_CMD_UBWC_UPDATE_V3:
 	case CAM_ISP_HW_CMD_WM_CONFIG_UPDATE_V2:
 	case CAM_ISP_HW_CMD_READ_RST_PERF_CNTRS:
+	case CAM_ISP_HW_CMD_UPDATE_VFE_OUT_RES_DATA:
+	case CAM_ISP_HW_CMD_UPDATE_VFE_OUT_RES_IRQ_MASK:
 		rc = core_info->vfe_bus->hw_ops.process_cmd(
 			core_info->vfe_bus->bus_priv, cmd_type, cmd_args,
 			arg_size);
@@ -644,9 +648,6 @@ int cam_vfe_core_init(struct cam_vfe_hw_core_info  *core_info,
 		return -ENODEV;
 	}
 
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	CAM_DBG(CAM_ISP, "[QC DBG] top version %x, num_registers %d", vfe_hw_info->top_version, vfe_hw_info->irq_hw_info->top_irq_reg->num_registers);
-#endif
 	rc = cam_irq_controller_init(drv_name,
 		CAM_SOC_GET_REG_MAP_START(soc_info, VFE_CORE_BASE_IDX),
 		vfe_hw_info->irq_hw_info->top_irq_reg,

@@ -5,7 +5,6 @@
  */
 
 #include <linux/of.h>
-#include <linux/vmalloc.h>
 #include <linux/of_gpio.h>
 #include <cam_sensor_cmn_header.h>
 #include <cam_sensor_util.h>
@@ -233,6 +232,9 @@ static int cam_eeprom_get_dt_data(struct cam_eeprom_ctrl_t *e_ctrl)
 		CAM_ERR(CAM_EEPROM, "No/Error EEPROM GPIOs");
 		return -EINVAL;
 	}
+ #ifdef OPLUS_FEATURE_CAMERA_COMMON
+	cam_eeprom_parse_dt_oem(e_ctrl, of_node);
+ #endif
 
 	return rc;
 }
@@ -409,12 +411,6 @@ int cam_eeprom_parse_dt(struct cam_eeprom_ctrl_t *e_ctrl)
 			soc_info->rgltr_name[i]);
 	}
 	cam_sensor_utils_parse_pm_ctrl_flag(of_node, &(e_ctrl->io_master_info));
-#ifdef OPLUS_FEATURE_CAMERA_COMMON
-	if (of_property_read_bool(of_node, "insensor-page-eeprom-support")) {
-		CAM_INFO(CAM_UTIL, "insensor-page-eeprom is Supported");
-		rc = of_property_read_string(of_node, "oplus-eeprom-name",
-			&soc_private->eeprom_name);
-	}
-#endif
+
 	return rc;
 }

@@ -90,6 +90,11 @@ static int cam_fd_dev_close_internal(struct v4l2_subdev *sd,
 		return -EINVAL;
 	}
 
+	if(fd_dev.open_cnt != 0){
+		CAM_ERR(CAM_OPE, "fd_dev.open_cnt %d",fd_dev.open_cnt);
+		fd_dev.open_cnt = 0;
+	}
+
 	cam_node_shutdown(node);
 
 	return 0;
@@ -225,10 +230,10 @@ static int cam_fd_dev_probe(struct platform_device *pdev)
 	return rc;
 }
 
-static int cam_fd_dev_remove(struct platform_device *pdev)
+static void cam_fd_dev_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_fd_dev_component_ops);
-	return 0;
+	return;
 }
 
 static const struct of_device_id cam_fd_dt_match[] = {
@@ -238,14 +243,9 @@ static const struct of_device_id cam_fd_dt_match[] = {
 	{}
 };
 
-static void cam_fd_dev_remove_void(struct platform_device *pdev)
-{
-	cam_fd_dev_remove(pdev);
-}
-
 struct platform_driver cam_fd_driver = {
 	.probe = cam_fd_dev_probe,
-	.remove = cam_fd_dev_remove_void,
+	.remove = cam_fd_dev_remove,
 	.driver = {
 		.name = "cam_fd",
 		.owner = THIS_MODULE,

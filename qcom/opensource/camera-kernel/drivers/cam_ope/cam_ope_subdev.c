@@ -142,6 +142,11 @@ static int cam_ope_subdev_close_internal(struct v4l2_subdev *sd,
 		goto end;
 	}
 
+	if(g_ope_dev.open_cnt != 0){
+		CAM_ERR(CAM_OPE, "g_ope_dev.open_cnt %d",g_ope_dev.open_cnt);
+		g_ope_dev.open_cnt = 0;
+	}
+
 	rc = cam_node_shutdown(node);
 	if (rc < 0) {
 		CAM_ERR(CAM_OPE, "HW close failed");
@@ -306,10 +311,10 @@ static int cam_ope_subdev_probe(struct platform_device *pdev)
 	return rc;
 }
 
-static int cam_ope_subdev_remove(struct platform_device *pdev)
+static void cam_ope_subdev_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_ope_subdev_component_ops);
-	return 0;
+	return;
 }
 
 static const struct of_device_id cam_ope_dt_match[] = {
@@ -318,14 +323,9 @@ static const struct of_device_id cam_ope_dt_match[] = {
 };
 
 
-static void cam_ope_subdev_remove_void(struct platform_device *pdev)
-{
-	cam_ope_subdev_remove(pdev);
-}
-
 struct platform_driver cam_ope_subdev_driver = {
 	.probe = cam_ope_subdev_probe,
-	.remove = cam_ope_subdev_remove_void,
+	.remove = cam_ope_subdev_remove,
 	.driver = {
 		.name = "cam_ope",
 		.of_match_table = cam_ope_dt_match,

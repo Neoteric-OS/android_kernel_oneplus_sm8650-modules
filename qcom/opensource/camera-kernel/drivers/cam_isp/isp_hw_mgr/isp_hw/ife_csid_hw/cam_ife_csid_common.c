@@ -53,6 +53,22 @@ static int cam_ife_csid_get_cid(struct cam_ife_csid_cid_data *cid_data,
 {
 	uint32_t  i;
 
+	/*currently only signal vc/dt is supported with per-port en */
+	if (reserve->in_port->per_port_en && reserve->per_port_acquire) {
+		if (cid_data->cid_cnt == 0) {
+			cid_data->vc_dt[CAM_IFE_CSID_MULTI_VC_DT_GRP_0].vc = reserve->vc;
+			cid_data->vc_dt[CAM_IFE_CSID_MULTI_VC_DT_GRP_0].dt = reserve->dt;
+			cid_data->vc_dt[CAM_IFE_CSID_MULTI_VC_DT_GRP_0].valid = true;
+			cid_data->num_vc_dt = 1;
+			return 0;
+		}
+		if ((cid_data->vc_dt[CAM_IFE_CSID_MULTI_VC_DT_GRP_0].vc == reserve->vc) &&
+			(cid_data->vc_dt[CAM_IFE_CSID_MULTI_VC_DT_GRP_0].dt == reserve->dt)) {
+			return 0;
+		}
+		return -EINVAL;
+	}
+
 	if (cid_data->cid_cnt == 0) {
 
 		for (i = 0; i < reserve->in_port->num_valid_vc_dt; i++) {
@@ -490,7 +506,43 @@ int cam_ife_csid_cid_reserve(struct cam_ife_csid_cid_data *cid_data,
 	cid_data[i].cid_cnt++;
 	*cid_value = i;
 
+	for (j = 0; j < cid_data->num_vc_dt; j++) {
+		CAM_DBG(CAM_ISP,
+			"CSID[%d] cid_value:%d cid_cnt:%d num_vc_dt:%d vc:%d dt:%d per_port_acquire:%d",
+			hw_idx, *cid_value, cid_data[i].cid_cnt, cid_data->num_vc_dt,
+			cid_data->vc_dt[j].vc, cid_data->vc_dt[j].dt,
+			reserve->per_port_acquire);
+	}
+
 	return 0;
+}
+
+int cam_ife_csid_get_cid_for_vc_dt(struct cam_ife_csid_cid_data *cid_data,
+	uint32_t vc, uint32_t dt, uint32_t *cid)
+{
+	int i, j;
+
+	if (!cid_data || !cid)
+		return -EINVAL;
+
+	for (i = 0; i < CAM_IFE_CSID_CID_MAX; i++) {
+		if (!cid_data[i].cid_cnt)
+			continue;
+
+		for (j = 0; j < cid_data[i].num_vc_dt; j++) {
+			if (cid_data[i].vc_dt[j].valid &&
+				cid_data[i].vc_dt[j].vc == vc &&
+				cid_data[i].vc_dt[j].dt == dt) {
+				*cid = i;
+				CAM_DBG(CAM_ISP,
+					"Found cid:%d for vc:%d dt:%d", i, vc, dt);
+				return 0;
+			}
+		}
+	}
+
+	CAM_DBG(CAM_ISP, "No cid programmed for vc:%d dt:%d", vc, dt);
+	return -ENODEV;
 }
 
 int cam_ife_csid_cid_release(
