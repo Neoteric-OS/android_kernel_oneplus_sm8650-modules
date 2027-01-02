@@ -307,6 +307,9 @@ static const struct drm_bridge_funcs dp_bridge_ops = {
 	.atomic_disable      = dp_bridge_disable,
 	.atomic_post_disable = dp_bridge_post_disable,
 	.mode_set     = dp_bridge_mode_set,
+	.atomic_create_state    = drm_atomic_helper_bridge_create_state,
+	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
+	.atomic_destroy_state   = drm_atomic_helper_bridge_destroy_state,
 };
 
 int dp_connector_add_custom_mode(struct drm_connector *conn, struct dp_display_mode *dp_mode)

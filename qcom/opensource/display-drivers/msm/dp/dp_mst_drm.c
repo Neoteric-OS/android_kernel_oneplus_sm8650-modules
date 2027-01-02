@@ -209,7 +209,17 @@ static void dp_mst_destroy_bridge_state(struct drm_private_obj *obj,
 	kfree(priv_state);
 }
 
+static struct drm_private_state *dp_mst_create_bridge_state(struct drm_private_obj *obj)
+{
+	struct dp_mst_bridge_state *state = kzalloc(sizeof(*state), GFP_KERNEL);
+	if (!state)
+		return ERR_PTR(-ENOMEM);
+	__drm_atomic_helper_private_obj_create_state(obj, &state->base);
+	return &state->base;
+}
+
 static const struct drm_private_state_funcs dp_mst_bridge_state_funcs = {
+	.atomic_create_state = dp_mst_create_bridge_state,
 	.atomic_duplicate_state = dp_mst_duplicate_bridge_state,
 	.atomic_destroy_state = dp_mst_destroy_bridge_state,
 };
@@ -1107,6 +1117,9 @@ static const struct drm_bridge_funcs dp_mst_bridge_ops = {
 	.disable      = dp_mst_bridge_disable,
 	.post_disable = dp_mst_bridge_post_disable,
 	.mode_set     = dp_mst_bridge_mode_set,
+	.atomic_create_state    = drm_atomic_helper_bridge_create_state,
+	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
+	.atomic_destroy_state   = drm_atomic_helper_bridge_destroy_state,
 };
 
 int dp_mst_drm_bridge_init(void *data, struct drm_encoder *encoder)

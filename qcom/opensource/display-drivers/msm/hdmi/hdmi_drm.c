@@ -641,6 +641,9 @@ static const struct drm_bridge_funcs hdmi_bridge_ops = {
 	.disable      = hdmi_bridge_disable,
 	.post_disable = hdmi_bridge_post_disable,
 	.mode_set     = hdmi_bridge_mode_set,
+	.atomic_create_state    = drm_atomic_helper_bridge_create_state,
+	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
+	.atomic_destroy_state   = drm_atomic_helper_bridge_destroy_state,
 };
 
 
