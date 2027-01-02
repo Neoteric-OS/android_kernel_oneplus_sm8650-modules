@@ -41,6 +41,9 @@ enum queue_state {
 /*Need to put them back when dependencies are available*/
 #if defined(CONFIG_EVA_PINEAPPLE) && !defined(USE_PRESIL)
 #define CVP_SYNX_ENABLED 1
+#define CVP_FASTRPC_ENABLED 1
+#define CVP_DSP_ENABLED 1
+#define CVP_MMRM_ENABLED 1
 #endif	/* End of CONFIG_EVA_PINEAPPLE */
 
 #if defined(CONFIG_EVA_SUN) && !defined(USE_PRESIL)
