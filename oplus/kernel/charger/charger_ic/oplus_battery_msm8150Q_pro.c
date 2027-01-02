@@ -10139,7 +10139,7 @@ static int smb5_init_usb_psy(struct smb5 *chip)
 	struct smb_charger *chg = &chip->chg;
 
 	usb_cfg.drv_data = chip;
-	usb_cfg.of_node = chg->dev->of_node;
+	usb_cfg.fwnode = of_fwnode_handle(chg->dev->of_node);
 	chg->usb_psy = devm_power_supply_register(chg->dev,
 						  &usb_psy_desc,
 						  &usb_cfg);
@@ -10252,7 +10252,7 @@ static int smb5_init_usb_port_psy(struct smb5 *chip)
 	struct smb_charger *chg = &chip->chg;
 
 	usb_port_cfg.drv_data = chip;
-	usb_port_cfg.of_node = chg->dev->of_node;
+	usb_port_cfg.fwnode = of_fwnode_handle(chg->dev->of_node);
 	chg->usb_port_psy = devm_power_supply_register(chg->dev,
 						  &usb_port_psy_desc,
 						  &usb_port_cfg);
@@ -10438,7 +10438,7 @@ static int smb5_init_usb_main_psy(struct smb5 *chip)
 	struct smb_charger *chg = &chip->chg;
 
 	usb_main_cfg.drv_data = chip;
-	usb_main_cfg.of_node = chg->dev->of_node;
+	usb_main_cfg.fwnode = of_fwnode_handle(chg->dev->of_node);
 	chg->usb_main_psy = devm_power_supply_register(chg->dev,
 						  &usb_main_psy_desc,
 						  &usb_main_cfg);
@@ -10561,7 +10561,7 @@ static int smb5_init_dc_psy(struct smb5 *chip)
 	struct smb_charger *chg = &chip->chg;
 
 	dc_cfg.drv_data = chip;
-	dc_cfg.of_node = chg->dev->of_node;
+	dc_cfg.fwnode = of_fwnode_handle(chg->dev->of_node);
 	chg->dc_psy = devm_power_supply_register(chg->dev,
 						  &dc_psy_desc,
 						  &dc_cfg);
@@ -10608,7 +10608,7 @@ static int smb5_init_ac_psy(struct smb5 *chip)
 	struct smb_charger *chg = &chip->chg;
 
 	ac_cfg.drv_data = chip;
-	ac_cfg.of_node = chg->dev->of_node;
+	ac_cfg.fwnode = of_fwnode_handle(chg->dev->of_node);
 	chg->ac_psy = devm_power_supply_register(chg->dev,
 						  &ac_psy_desc,
 						  &ac_cfg);
@@ -11059,7 +11059,7 @@ static int smb5_init_batt_psy(struct smb5 *chip)
 	int rc = 0;
 
 	batt_cfg.drv_data = chg;
-	batt_cfg.of_node = chg->dev->of_node;
+	batt_cfg.fwnode = of_fwnode_handle(chg->dev->of_node);
 	chg->batt_psy = devm_power_supply_register(chg->dev,
 					   &batt_psy_desc,
 					   &batt_cfg);

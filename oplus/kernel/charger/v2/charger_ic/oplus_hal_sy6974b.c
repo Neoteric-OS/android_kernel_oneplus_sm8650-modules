@@ -2557,7 +2557,7 @@ static int sy6974b_driver_probe(struct i2c_client *client,
 	ic_cfg.get_func = oplus_chg_get_func;
 	ic_cfg.virq_data = sy6974b_virq_table;
 	ic_cfg.virq_num = ARRAY_SIZE(sy6974b_virq_table);
-	ic_cfg.of_node = node;
+	ic_cfg.fwnode = of_fwnode_handle(node);
 	chip->ic_dev = devm_oplus_chg_ic_register(chip->dev, &ic_cfg);
 	if (!chip->ic_dev) {
 		rc = -ENODEV;

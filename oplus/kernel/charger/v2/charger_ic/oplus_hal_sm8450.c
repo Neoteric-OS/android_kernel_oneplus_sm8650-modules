@@ -2840,7 +2840,7 @@ __maybe_unused static int battery_chg_init_psy(struct battery_chg_dev *bcdev)
 	int rc;
 
 	psy_cfg.drv_data = bcdev;
-	psy_cfg.of_node = bcdev->dev->of_node;
+	psy_cfg.fwnode = of_fwnode_handle(bcdev->dev->of_node);
 	bcdev->psy_list[PSY_TYPE_BATTERY].psy =
 		devm_power_supply_register(bcdev->dev, &batt_psy_desc,
 						&psy_cfg);
@@ -8583,7 +8583,7 @@ static int oplus_sm8350_ic_register(struct battery_chg_dev *bcdev)
 		ic_cfg.name = child->name;
 		ic_cfg.index = ic_index;
 		ic_cfg.type = ic_type;
-		ic_cfg.of_node = child;
+		ic_cfg.fwnode = of_fwnode_handle(child);
 		switch (ic_type) {
 		case OPLUS_CHG_IC_BUCK:
 			snprintf(ic_cfg.manu_name, OPLUS_CHG_IC_MANU_NAME_MAX - 1, "buck-sm8350");

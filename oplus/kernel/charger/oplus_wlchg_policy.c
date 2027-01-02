@@ -1472,7 +1472,7 @@ static int wlchg_init_wireless_psy(struct op_chg_chip *chip)
 	struct power_supply_config wireless_cfg = {};
 
 	wireless_cfg.drv_data = chip;
-	wireless_cfg.of_node = chip->dev->of_node;
+	wireless_cfg.fwnode = of_fwnode_handle(chip->dev->of_node);
 	chip->wireless_psy = devm_power_supply_register(chip->dev, &wireless_psy_desc, &wireless_cfg);
 	if (IS_ERR(chip->wireless_psy)) {
 		chg_err("Couldn't register wireless power supply\n");

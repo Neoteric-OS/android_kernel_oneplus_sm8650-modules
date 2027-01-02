@@ -611,7 +611,7 @@ static int sc6607_bc12_timeout_start(struct sc6607 *chip)
 	if (!chip)
 		return 0;
 	pr_info(" start\n");
-	del_timer(&chip->bc12_timeout);
+	timer_delete(&chip->bc12_timeout);
 	chip->bc12_timeout.expires = jiffies + msecs_to_jiffies(500);
 	add_timer(&chip->bc12_timeout);
 	return 0;
@@ -622,7 +622,7 @@ static int sc6607_bc12_timeout_cancel(struct sc6607 *chip)
 	if (!chip)
 		return 0;
 	pr_info(" del bc12_timeout\n");
-	del_timer(&chip->bc12_timeout);
+	timer_delete(&chip->bc12_timeout);
 	return 0;
 }
 

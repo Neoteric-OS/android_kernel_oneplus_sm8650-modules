@@ -268,12 +268,11 @@ int ufcs_timer_init(struct ufcs_class *class)
 	}
 
 	for (i = 0; i < TIMER_MAX; i++) {
-		hrtimer_init(&class->timer[i], CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+		hrtimer_setup(&class->timer[i], sender_response_timeout, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 		class->timeout_event[i] = NULL;
 	}
 
 	class->timer[ACK_RECEIVE_TIMER].function = ack_receive_timeout;
-	class->timer[SENDER_RESPONSE_TIMER].function = sender_response_timeout;
 	class->timer[POWER_SUPPLY_TIMER].function = power_supply_timeout;
 	class->timer[CABLE_INFO_TIMER].function = cable_info_timeout;
 	class->timer[RESTART_TRANS_TIMER].function = restart_trans_timeout;

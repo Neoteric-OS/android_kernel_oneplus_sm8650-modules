@@ -4579,12 +4579,11 @@ enum hrtimer_restart fg_drv_thread_hrtimer_func(struct hrtimer *timer)
 	return HRTIMER_NORESTART;
 }
 
-void fg_drv_thread_hrtimer_init(void)
+void fg_drv_thread_hrtimer_setup(void)
 {
-	ktime_t ktime = ktime_set(10, 0);
+	ktime_t ktime = ktime_set(10, fg_drv_thread_hrtimer_func, 0);
 
 	hrtimer_init(&fg_drv_thread_hrtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-	fg_drv_thread_hrtimer.function = fg_drv_thread_hrtimer_func;
 	hrtimer_start(&fg_drv_thread_hrtimer, ktime, HRTIMER_MODE_REL);
 }
 #endif

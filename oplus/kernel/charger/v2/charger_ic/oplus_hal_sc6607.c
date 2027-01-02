@@ -708,7 +708,7 @@ static int sc6607_bc12_timeout_start(struct sc6607 *chip)
 		return -EINVAL;
 
 	chg_info("start\n");
-	del_timer(&chip->bc12_timeout);
+	timer_delete(&chip->bc12_timeout);
 	chip->bc12_timeout.expires = jiffies + msecs_to_jiffies(500);
 	chip->bc12_timeout.function = sc6607_bc12_timeout_func;
 	add_timer(&chip->bc12_timeout);
@@ -721,7 +721,7 @@ static int sc6607_bc12_timeout_cancel(struct sc6607 *chip)
 		return 0;
 
 	chg_info("del bc12_timeout\n");
-	del_timer(&chip->bc12_timeout);
+	timer_delete(&chip->bc12_timeout);
 	return 0;
 }
 
@@ -5270,7 +5270,7 @@ static int sc6607_buck_probe(struct i2c_client *client, const struct i2c_device_
 	ic_cfg.get_func = sc6607_get_func;
 	ic_cfg.virq_data = sc6607_virq_table;
 	ic_cfg.virq_num = ARRAY_SIZE(sc6607_virq_table);
-	ic_cfg.of_node = node;
+	ic_cfg.fwnode = of_fwnode_handle(node);
 	chip->ic_dev = devm_oplus_chg_ic_register(chip->dev, &ic_cfg);
 	if (!chip->ic_dev) {
 		ret = -ENODEV;

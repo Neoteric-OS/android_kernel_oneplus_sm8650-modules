@@ -3339,7 +3339,7 @@ static int bq2560x_charger_probe(struct i2c_client *client,
 	bq->psy_desc.name = "bq2560x";
 
 	charger_cfg.drv_data = bq;
-	charger_cfg.of_node = client->dev.of_node;
+	charger_cfg.fwnode = of_fwnode_handle(client->dev.of_node);
 	charger_cfg.supplied_to = bq2560x_charger_supplied_to;
 	charger_cfg.num_supplicants = ARRAY_SIZE(bq2560x_charger_supplied_to);
 	bq->psy = devm_power_supply_register(&client->dev,

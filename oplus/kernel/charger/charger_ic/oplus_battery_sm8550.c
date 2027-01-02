@@ -3599,7 +3599,7 @@ static int battery_chg_init_psy(struct battery_chg_dev *bcdev)
 	int rc;
 
 	psy_cfg.drv_data = bcdev;
-	psy_cfg.of_node = bcdev->dev->of_node;
+	psy_cfg.fwnode = of_fwnode_handle(bcdev->dev->of_node);
 	bcdev->psy_list[PSY_TYPE_BATTERY].psy =
 		devm_power_supply_register(bcdev->dev, &batt_psy_desc,
 						&psy_cfg);
@@ -12504,7 +12504,7 @@ static int oplus_chg_usb_init_mod(struct battery_chg_dev *bcdev)
 	int rc;
 
 	ocm_cfg.drv_data = bcdev;
-	ocm_cfg.of_node = bcdev->dev->of_node;
+	ocm_cfg.fwnode = of_fwnode_handle(bcdev->dev->of_node);
 
 	bcdev->usb_ocm = oplus_chg_mod_register(bcdev->dev,
 					   &oplus_chg_usb_mod_desc,

@@ -2014,7 +2014,7 @@ static const struct attribute_group bq2597x_attr_group = { .attrs =
  int ret;
 
  bq->psy_cfg.drv_data = bq;
- bq->psy_cfg.of_node = bq->dev->of_node;
+ bq->psy_cfg.fwnode = of_fwnode_handle(bq->dev->of_node);
 
 
  if (bq->mode == BQ25970_ROLE_MASTER)

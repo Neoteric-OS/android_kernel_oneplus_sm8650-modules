@@ -2459,7 +2459,7 @@ static int oplus_discrete_init_usb_psy(struct smb5 *chip)
 	struct smb_charger *chg = &chip->chg;
 
 	usb_cfg.drv_data = chip;
-	usb_cfg.of_node = chg->dev->of_node;
+	usb_cfg.fwnode = of_fwnode_handle(chg->dev->of_node);
 	chg->usb_psy = devm_power_supply_register(chg->dev,
 						  &usb_psy_desc,
 						  &usb_cfg);
@@ -2514,7 +2514,7 @@ static int oplus_discrete_init_ac_psy(struct smb5 *chip)
 	struct smb_charger *chg = &chip->chg;
 
 	ac_cfg.drv_data = chip;
-	ac_cfg.of_node = chg->dev->of_node;
+	ac_cfg.fwnode = of_fwnode_handle(chg->dev->of_node);
 	chg->ac_psy = devm_power_supply_register(chg->dev,
 						  &ac_psy_desc,
 						  &ac_cfg);
@@ -2612,7 +2612,7 @@ static int oplus_discrete_init_batt_psy(struct smb5 *chip)
 	int rc = 0;
 
 	batt_cfg.drv_data = chg;
-	batt_cfg.of_node = chg->dev->of_node;
+	batt_cfg.fwnode = of_fwnode_handle(chg->dev->of_node);
 	chg->batt_psy = devm_power_supply_register(chg->dev,
 					   &batt_psy_desc,
 					   &batt_cfg);
@@ -2776,7 +2776,7 @@ static int oplus_discrete_iio_init(struct smb5 *chip, struct platform_device *pd
 	}
 
 	indio_dev->dev.parent = &pdev->dev;
-	indio_dev->dev.of_node = pdev->dev.of_node;
+	indio_dev->dev.fwnode = of_fwnode_handle(pdev->dev.of_node);
 	indio_dev->name = "oplus_discrete";
 	indio_dev->modes = INDIO_DIRECT_MODE;
 	indio_dev->channels = chip->iio_chan_ids;

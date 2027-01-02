@@ -1,3 +1,4 @@
+#include <linux/alarmtimer.h>
 #define pr_fmt(fmt) "[MMS_WIRED]([%s][%d]): " fmt, __func__, __LINE__
 
 #include <linux/module.h>
@@ -2327,9 +2328,9 @@ static void  oplus_usbtemp_restart_work(struct work_struct *work)
 			chg_err("can't set typec mode to try sink, rc=%d\n", rc);
 		if (alarmtimer_get_rtcdev()) {
 			if (usbtemp_recover_interval > USBTEMP_CC_RECOVER_INTERVAL)
-				alarm_start_relative(&chip->usbtemp_alarm_timer, ms_to_ktime(usbtemp_recover_interval- USBTEMP_CC_RECOVER_INTERVAL));
+				alarm_start_timer(&chip->usbtemp_alarm_timer, ms_to_ktime(usbtemp_recover_interval- USBTEMP_CC_RECOVER_INTERVAL), true);
 			else
-				alarm_start_relative(&chip->usbtemp_alarm_timer, ms_to_ktime(10000));
+				alarm_start_timer(&chip->usbtemp_alarm_timer, ms_to_ktime(10000), true);
 		} else {
 			chg_err("Failed to get soc alarm-timer");
 		}
@@ -2363,7 +2364,7 @@ done:
 	oplus_set_usbtemp_wakelock(chip, false);
 }
 
-static enum alarmtimer_restart oplus_usbtemp_alarm_timer_func(struct alarm *alarm, ktime_t now)
+static void oplus_usbtemp_alarm_timer_func(struct alarm *alarm, ktime_t now)
 {
 	struct oplus_mms_wired *chip = container_of(
 		alarm, struct oplus_mms_wired, usbtemp_alarm_timer);
@@ -2372,7 +2373,7 @@ static enum alarmtimer_restart oplus_usbtemp_alarm_timer_func(struct alarm *alar
 	oplus_set_usbtemp_wakelock(chip, true);
 	schedule_work(&chip->usbtemp_restart_work);
 
-	return ALARMTIMER_NORESTART;
+	return;
 }
 
 static int oplus_usbtemp_dischg_action(struct oplus_mms_wired *chip)
@@ -2426,7 +2427,7 @@ static void oplus_usbtemp_set_recover(struct oplus_mms_wired *chip)
 {
 	if (alarmtimer_get_rtcdev()) {
 		chip->usbtemp_timer_stage = OPLUS_USBTEMP_TIMER_STAGE0;
-		alarm_start_relative(&chip->usbtemp_alarm_timer, ms_to_ktime(USBTEMP_CC_RECOVER_INTERVAL));
+		alarm_start_timer(&chip->usbtemp_alarm_timer, ms_to_ktime(USBTEMP_CC_RECOVER_INTERVAL), true);
 	} else {
 		chg_err("Failed to get soc alarm-timer");
 	}

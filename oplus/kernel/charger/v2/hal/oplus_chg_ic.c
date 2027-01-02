@@ -51,13 +51,12 @@ static void oplus_chg_ic_call(struct oplus_chg_ic_dev *ic_dev);
 
 int oplus_chg_ic_get_new_minor(void)
 {
-	return ida_simple_get(&oplus_chg_ic_ida, 0, OPLUS_CHG_IC_MAX - 1,
-			      GFP_KERNEL);
+	return ida_alloc_range(&oplus_chg_ic_ida, 0, (OPLUS_CHG_IC_MAX - 1) - 1, GFP_KERNEL);
 }
 
 void oplus_chg_ic_free_minor(unsigned int minor)
 {
-	ida_simple_remove(&oplus_chg_ic_ida, minor);
+	ida_free(&oplus_chg_ic_ida, minor);
 }
 #endif
 
