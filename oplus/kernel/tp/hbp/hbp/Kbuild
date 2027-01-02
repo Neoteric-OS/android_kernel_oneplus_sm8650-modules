@@ -1,0 +1,65 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/device_info/device_info/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/touchpanel/touchpanel_notify/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/touchpanel/kernelFwUpdate/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/dft/Module.symvers
+# END INLINE_6_12_GLUE
+
+obj-m += oplus_hbp_core.o
+oplus_hbp_core-y := hbp_core.o \
+	hbp_notify.o \
+	hbp_tui.o \
+	hbp_frame.o \
+	utils/debug.o \
+	utils/platform.o \
+	chips/touch_custom.o \
+	hbp_device.o \
+	hbp_power.o \
+	hbp_spi.o \
+	hbp_sysfs.o \
+	hbp_exception.o \
+	hbp_healthinfo.o
+CFLAGS_hbp_core.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_hbp_notify.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_hbp_tui.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_hbp_frame.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_utils/debug.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_utils/platform.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_chips/touch_custom.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_hbp_device.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_hbp_power.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_hbp_spi.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_hbp_sysfs.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_hbp_exception.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_hbp_healthinfo.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+
+obj-m += oplus_ft3683g.o
+oplus_ft3683g-y := chips/focal/ft3683g/fhp_core.o
+CFLAGS_chips/focal/ft3683g/fhp_core.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+
+obj-m += oplus_bsp_tp_hbp_syna_s3910.o
+oplus_bsp_tp_hbp_syna_s3910-y := chips/synaptics/s3910/syna_tcm2.o \
+	chips/synaptics/s3910/syna_tcm2_sysfs.o \
+	chips/synaptics/s3910/tcm/synaptics_touchcom_core_v1.o \
+	chips/synaptics/s3910/tcm/synaptics_touchcom_core_v2.o \
+	chips/synaptics/s3910/tcm/synaptics_touchcom_func_base.o \
+	chips/synaptics/s3910/tcm/synaptics_touchcom_func_touch.o \
+	chips/synaptics/s3910/tcm/synaptics_touchcom_func_reflash.o \
+	chips/synaptics/s3910/tcm/synaptics_touchcom_func_romboot.o
+CFLAGS_chips/synaptics/s3910/syna_tcm2.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_chips/synaptics/s3910/syna_tcm2_sysfs.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_chips/synaptics/s3910/tcm/synaptics_touchcom_core_v1.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_chips/synaptics/s3910/tcm/synaptics_touchcom_core_v2.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_chips/synaptics/s3910/tcm/synaptics_touchcom_func_base.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_chips/synaptics/s3910/tcm/synaptics_touchcom_func_touch.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_chips/synaptics/s3910/tcm/synaptics_touchcom_func_reflash.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_chips/synaptics/s3910/tcm/synaptics_touchcom_func_romboot.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+
+obj-m += oplus_bsp_tp_hbp_goodix_gt99x6.o
+oplus_bsp_tp_hbp_goodix_gt99x6-y := chips/goodix/gt99x6/gt99x6_core.o \
+	chips/goodix/gt99x6/gtx8_tools.o
+CFLAGS_chips/goodix/gt99x6/gt99x6_core.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+CFLAGS_chips/goodix/gt99x6/gtx8_tools.o += -I$(abspath $(src)) -DBUILD_BY_BAZEL -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER
+
