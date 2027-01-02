@@ -113,6 +113,7 @@ static int init_input_device(struct hbp_device *hbp_dev, int id)
 	set_bit(INPUT_PROP_DIRECT, hbp_dev->i_dev->propbit);
 	set_bit(BTN_TOUCH, hbp_dev->i_dev->keybit);
 	set_bit(BTN_TOOL_FINGER, hbp_dev->i_dev->keybit);
+	input_set_capability(hbp_dev->i_dev, EV_KEY, KEY_F4);
 	input_set_capability(hbp_dev->i_dev, EV_KEY, KEY_WAKEUP);
 	for (gesture = UpVee; gesture <= FP_GESTURE_RELEASE; gesture++)
 		input_set_capability(hbp_dev->i_dev, EV_KEY,
@@ -644,7 +645,7 @@ static void hbp_gesture_report(struct hbp_device *hbp_dev, struct gesture_info *
 			gesture->id = hbp_dev->id;
 			hbp_core_set_gesture_coord(gesture);
 
-			keycode = gesture->type == DoubleTap ? KEY_WAKEUP :
+			keycode = (gesture->type == DoubleTap || gesture->type == SingleTap) ? KEY_F4 :
 				  KEY_GESTURE_START + gesture->type;
 			input_report_key(hbp_dev->i_dev, keycode, 1);
 			input_sync(hbp_dev->i_dev);
