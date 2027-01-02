@@ -214,7 +214,8 @@ void oplus_display_enable_pre(struct dsi_display *display)
 	/* Force update of demurra2 offset from UEFI stage to Kernel stage*/
 	oplus_panel_need_to_set_demura2_offset(display->panel);
 
-	if (!strcmp(display->panel->name, "AA590 P 3 A0020 dsc cmd mode panel")) {
+	if (!strcmp(display->panel->name, "AA590 P 3 A0020 dsc cmd mode panel") ||
+	    !strcmp(display->panel->name, "AA577 P 3 A0020 dsc cmd mode panel")) {
 		if (oplus_display_panel_A0020_gamma_compensation(display)) {
 			OPLUS_DSI_ERR("oplus_display_panel_A0020_gamma_compensation func failed\n");
 		}

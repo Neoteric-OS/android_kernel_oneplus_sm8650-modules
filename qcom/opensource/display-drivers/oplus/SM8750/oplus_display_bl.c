@@ -350,6 +350,9 @@ void oplus_panel_backlight_demura_dbv_switch(struct dsi_panel *panel, u32 bl_lvl
 
 	panel->oplus_panel.bl_cfg.need_set_demura = false;
 
+	if (!strcmp(panel->name, "AA577 P 3 A0020 dsc cmd mode panel"))
+		return;
+
 	if (!strcmp(panel->name, "AA567 P 3 A0004 dsc cmd mode panel")) {
 		if ((bl_lvl >= 8) && (bl_lvl <= 1087)) {
 			panel->oplus_panel.bl_demura_mode = 0;

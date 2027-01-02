@@ -2762,6 +2762,10 @@ static bool oplus_pwm_legacy_cmd_fallback(enum dsi_cmd_set_type type,
 		*prop_name = "qcom,mdss-dsi-timming-pwm-switch-onepulse-command";
 		*state_name = "qcom,mdss-dsi-timming-pwm-switch-onepulse-command-state";
 		return true;
+	case DSI_CMD_CHANGE_VOLTAGE_BEFORE_BL_0:
+		*prop_name = "qcom,mdss-dsi-dimming-setting-command";
+		*state_name = "qcom,mdss-dsi-dimming-setting-command-state";
+		return true;
 	default:
 		return false;
 	}
