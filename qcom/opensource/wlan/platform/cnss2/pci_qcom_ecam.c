@@ -373,6 +373,7 @@ int cnss_pci_get_iommu_addr(struct cnss_pci_data *pci_priv,
 	while (maps < end) {
 		phys_addr_t iova;
 		size_t length;
+		const u32 *next;
 
 		/*
 		 * Skip the device phandle and if required later, we can
@@ -380,8 +381,20 @@ int cnss_pci_get_iommu_addr(struct cnss_pci_data *pci_priv,
 		 */
 		maps++;
 
-		maps = of_translate_dma_region(pci_dev->dev.of_node, maps,
+		next = of_translate_dma_region(pci_dev->dev.of_node, maps,
 					       &iova, &length);
+		if (!next) {
+			int na = of_n_addr_cells(pci_dev->dev.of_node);
+			int ns = of_n_size_cells(pci_dev->dev.of_node);
+
+			if (na < 1 || ns < 1 || maps + na + ns > end)
+				break;
+			iova = (na == 3) ? of_read_number((const __be32 *)(maps + 1), 2)
+					 : of_read_number((const __be32 *)maps, na);
+			length = of_read_number((const __be32 *)(maps + na), ns);
+			next = maps + na + ns;
+		}
+		maps = next;
 
 		/*
 		 * Assuming a single contiguous DMA address range

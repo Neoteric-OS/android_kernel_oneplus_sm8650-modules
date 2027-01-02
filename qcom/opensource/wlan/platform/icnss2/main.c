@@ -6147,10 +6147,23 @@ static int icnss_dt_parse_iommu_address(struct device *dev, u32 *addr_win)
 	while (maps < end) {
 		phys_addr_t iova;
 		size_t length;
+		const u32 *next;
 
 		maps++;
-		maps = of_translate_dma_region(of_node, maps,
+		next = of_translate_dma_region(of_node, maps,
 					       &iova, &length);
+		if (!next) {
+			int na = of_n_addr_cells(of_node);
+			int ns = of_n_size_cells(of_node);
+
+			if (na < 1 || ns < 1 || maps + na + ns > end)
+				break;
+			iova = (na == 3) ? of_read_number((const __be32 *)(maps + 1), 2)
+					 : of_read_number((const __be32 *)maps, na);
+			length = of_read_number((const __be32 *)(maps + na), ns);
+			next = maps + na + ns;
+		}
+		maps = next;
 
 		/*
 		 * Assuming a single contiguous DMA address range
