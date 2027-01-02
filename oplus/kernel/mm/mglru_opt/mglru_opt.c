@@ -38,7 +38,7 @@
 #include <asm/tlbflush.h>
 #include <linux/percpu.h>
 #include <linux/local_lock.h>
-#include <linux/pagevec.h>
+#include <linux/folio_queue.h>
 #include <linux/jump_label.h>
 
 #include "mglru_opt.h"
