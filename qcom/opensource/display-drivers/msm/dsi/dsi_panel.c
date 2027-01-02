@@ -614,7 +614,7 @@ int dsi_panel_tx_cmd_set(struct dsi_panel *panel,
 	state = mode->priv_info->cmd_sets[type].state;
 	SDE_EVT32(type, state, count);
 
-	if (count == 0) {
+	if (!cmds || count == 0) {
 		DSI_DEBUG("[%s] No commands to be sent for state(%d)\n",
 			 panel->name, type);
 		goto error;
@@ -2791,6 +2791,7 @@ static int dsi_panel_parse_cmd_sets_sub(struct dsi_panel_cmd_set *cmd,
 error_free_mem:
 	kfree(cmd->cmds);
 	cmd->cmds = NULL;
+	cmd->count = 0;
 error:
 	return rc;
 

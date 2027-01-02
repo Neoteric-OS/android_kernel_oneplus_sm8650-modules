@@ -907,6 +907,12 @@ int oplus_panel_parse_cmd_sets_sub(struct dsi_panel_cmd_set *cmd, const char *st
 	} else if (!strcmp(state, "dsi_hs_sync3_mode")) {
 		cmd->state = DSI_CMD_SET_STATE_HS;
 		cmd->oplus_cmd_set.sync_count = 3;
+	} else if (!strcmp(state, "dsi_lp_pack_mode")) {
+		cmd->state = DSI_CMD_SET_STATE_LP;
+		cmd->oplus_cmd_set.sync_count = 0;
+	} else if (!strcmp(state, "dsi_hs_pack_mode")) {
+		cmd->state = DSI_CMD_SET_STATE_HS;
+		cmd->oplus_cmd_set.sync_count = 0;
 	} else {
 		return -1;
 	}
