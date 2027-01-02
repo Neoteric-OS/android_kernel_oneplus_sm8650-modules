@@ -1,0 +1,13 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+# END INLINE_6_12_GLUE
+
+obj-m += oplus_sensor_ir_core.o
+oplus_sensor_ir_core-y := oplus_ir_core.o
+CFLAGS_oplus_ir_core.o += -I$(abspath $(src))
+
+obj-m += oplus_sensor_kookong_ir_spi.o
+oplus_sensor_kookong_ir_spi-y := oplus_ir_spi.o
+CFLAGS_oplus_ir_spi.o += -I$(abspath $(src))
+

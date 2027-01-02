@@ -1,0 +1,25 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/dft/Module.symvers
+# END INLINE_6_12_GLUE
+
+obj-m += oplus_sensor_feedback.o
+oplus_sensor_feedback-y := oplus_sensor_feedback/sensor_feedback.o
+CFLAGS_oplus_sensor_feedback/sensor_feedback.o += -I$(abspath $(src))/oplus_sensor_feedback -DCONFIG_OPLUS_SENSOR_DRM_PANEL_NOTIFY -DCONFIG_OPLUS_FEATURE_FEEDBACK_MODULE=1
+
+obj-m += oplus_sensor_interact.o
+oplus_sensor_interact-y := oplus_ssc_interact/oplus_ssc_interact.o
+CFLAGS_oplus_ssc_interact/oplus_ssc_interact.o += -I$(abspath $(src))/oplus_ssc_interact -DCONFIG_OPLUS_SENSOR_FB_QC -DCONFIG_OPLUS_SENSOR_DRM_PANEL_NOTIFY -DCONFIG_OPLUS_SENSOR_DRM_PANEL_ADFR_MIN_FPS -DCONFIG_OPLUS_SENSOR_USE_SCREENSHOT_INFO
+
+obj-m += oplus_sensor_deviceinfo.o
+oplus_sensor_deviceinfo-y := oplus_sensor_devinfo.o \
+	oplus_press_cali_info.o \
+	oplus_pad_als_info.o
+CFLAGS_oplus_sensor_devinfo.o += -I$(abspath $(src))
+CFLAGS_oplus_press_cali_info.o += -I$(abspath $(src))
+CFLAGS_oplus_pad_als_info.o += -I$(abspath $(src))
+
+
+ccflags-y += -DOPLUS_FEATURE_DISPLAY
+subdir-ccflags-y += -DOPLUS_FEATURE_DISPLAY
