@@ -4962,6 +4962,7 @@ ssize_t oplus_adfr_set_min_fps_attr(struct kobject *obj,
 
 	h_skew = display->panel->cur_mode->timing.h_skew;
 	if (h_skew == STANDARD_ADFR || h_skew == STANDARD_MFR) {
+		p_oplus_adfr_params->user_min_fps = (minfps <= 1) ? 0 : minfps;
 		p_oplus_adfr_params->sa_min_fps = minfps;
 		p_oplus_adfr_params->sa_min_fps_updated = true;
 		ADFR_INFO("oplus_adfr_sa_min_fps:%u\n", p_oplus_adfr_params->sa_min_fps);
