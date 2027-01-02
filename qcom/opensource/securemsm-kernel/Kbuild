@@ -1,3 +1,9 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../..)/scripts/inline/common.mk
+export SSG_MODULE_ROOT ?= $(abspath $(src))
+CONFIG_DISABLE_TEST_MODULES := y
+# END INLINE_6_12_GLUE
+
 LINUXINCLUDE += -I$(SSG_MODULE_ROOT)/ \
                 -I$(SSG_MODULE_ROOT)/linux/ \
                 -I$(SSG_MODULE_ROOT)/include/linux/ \
@@ -33,7 +39,7 @@ LINUXINCLUDE += -include $(SSG_MODULE_ROOT)/config/sec-kernel_defconfig_smcinvok
 
 obj-$(CONFIG_QCOM_SMCINVOKE) += smcinvoke_dlkm.o
 
-ifneq (, $(filter y, $(CONFIG_ARCH_SUN)))
+ifneq (, $(filter y, $(CONFIG_ARCH_SUN) $(CONFIG_ARCH_PINEAPPLE)))
     include $(SSG_MODULE_ROOT)/config/sec-kernel_defconfig_si_core.conf
     LINUXINCLUDE += -include $(SSG_MODULE_ROOT)/config/sec-kernel_defconfig_si_core.h
 endif
