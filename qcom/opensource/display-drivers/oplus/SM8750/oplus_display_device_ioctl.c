@@ -1898,8 +1898,9 @@ int oplus_display_panel_set_hbm_max(void *data)
 
 	mutex_lock(&display->display_lock);
 
-	last_bl = oplus_last_backlight;
 	if (hbm_max_state) {
+		if (!panel->oplus_panel.hbm_max_state)
+			last_bl = oplus_last_backlight ? oplus_last_backlight : panel->bl_config.bl_level;
 		if (panel->cur_mode->priv_info->cmd_sets[DSI_CMD_HBM_MAX].count) {
 			mutex_lock(&panel->panel_lock);
 			rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_HBM_MAX, false);
@@ -1912,15 +1913,21 @@ int oplus_display_panel_set_hbm_max(void *data)
 					display, panel->bl_config.bl_max_level);
 		}
 	}
-	else {
+	else if (panel->oplus_panel.hbm_max_state) {
+		u32 restore_bl;
+
 		if (panel->cur_mode->priv_info->cmd_sets[DSI_CMD_EXIT_HBM_MAX].count) {
 			mutex_lock(&panel->panel_lock);
 			rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_EXIT_HBM_MAX, false);
 			mutex_unlock(&panel->panel_lock);
-		} else {
-			rc = dsi_display_set_backlight(display->drm_conn,
-					display, last_bl);
 		}
+		if (panel->cur_mode->priv_info->cmd_sets[DSI_CMD_HBM_MAX].count)
+			restore_bl = oplus_last_backlight ? oplus_last_backlight : last_bl;
+		else
+			restore_bl = last_bl ? last_bl : oplus_last_backlight;
+		if (restore_bl)
+			rc = dsi_display_set_backlight(display->drm_conn,
+					display, restore_bl);
 	}
 	panel->oplus_panel.hbm_max_state = hbm_max_state;
 

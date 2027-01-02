@@ -13,6 +13,9 @@
 #include <linux/pinctrl/consumer.h>
 #include "oplus_display_bl.h"
 #include "oplus_display_interface.h"
+#ifdef OPLUS_FEATURE_DISPLAY_ADFR
+#include "oplus_adfr.h"
+#endif
 #include "oplus_display_device_ioctl.h"
 #include "oplus_display_sysfs_attrs.h"
 #include "oplus_display_pwm.h"
@@ -343,6 +346,12 @@ void oplus_panel_disable_pre(struct dsi_panel *panel)
 void oplus_panel_disable_post(struct dsi_panel *panel)
 {
 	oplus_global_hbm_flags = 0;
+	if (panel && panel->oplus_panel.hbm_max_state) {
+		panel->oplus_panel.hbm_max_state = 0;
+#ifdef OPLUS_FEATURE_DISPLAY_ADFR
+		oplus_adfr_hbm_min_fps_restore(panel);
+#endif /* OPLUS_FEATURE_DISPLAY_ADFR */
+	}
 
 	return;
 }
