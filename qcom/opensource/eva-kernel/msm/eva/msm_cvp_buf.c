@@ -261,7 +261,7 @@ loop:
 		 */
 		if (file->f_mode & mask)
 			file = NULL;
-		else if (!atomic_long_inc_not_zero(&file->f_count))
+		else if (!file_ref_get(&file->f_ref))
 			goto loop;
 	}
 	rcu_read_unlock();

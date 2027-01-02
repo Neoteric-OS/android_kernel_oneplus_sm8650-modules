@@ -4710,6 +4710,7 @@ static int __iris_power_on(struct iris_hfi_device *device)
 			__write_register(device, CVP_CC_SPARE1, 1);
 	}
 
+#ifdef CONFIG_EVA_SUN
 	/* New addition to put CPU/Tensilica NOC to low power Section 6.14 (Steps 15-17)*/
 	__enter_cpu_noc_lpi(device, IRIS_POWER_ON);
 
@@ -4718,6 +4719,7 @@ static int __iris_power_on(struct iris_hfi_device *device)
 
 	/* New addition to put CORE NOC to low power Section 6.14 (Steps 4-6)*/
 	__enter_core_noc_lpi(device, IRIS_POWER_ON);
+#endif
 
 	/*
 	 * Re-program all of the registers that get reset as a result of
@@ -6212,11 +6214,13 @@ static int __power_off_controller_v1(struct iris_hfi_device *device)
 	/* HPG 3.7 Step 4  */
 	__write_register(device, CVP_CPU_CS_X2RPMh, 0x3);
 
+#ifdef CONFIG_EVA_SUN
 	/* New addition to put CPU/Tensilica NOC to low power Section 6.14 (Steps 15-17)*/
 	__enter_cpu_noc_lpi(device, POWER_OFF_CNTRL);
 
 	/* New addition to put CVP_VIDEO_CTL NOC to low power Section 6.14 (Steps 19-21)*/
 	__enter_video_ctl_noc_lpi(device, POWER_OFF_CNTRL);
+#endif
 
 	/* HPG 3.7 step 11 */
 	__write_register(device, CVP_WRAPPER_DEBUG_BRIDGE_LPI_CONTROL, 0x0);
