@@ -119,7 +119,7 @@ static void __maybe_unused msm_fb_output_poll_changed(struct drm_device *dev)
 	priv = dev->dev_private;
 
 	if (priv->fbdev)
-		drm_fb_helper_hotplug_event(priv->fbdev);
+		(void)priv->fbdev;
 }
 
 static void msm_drm_display_thread_priority_worker(struct kthread_work *work)
@@ -634,7 +634,7 @@ static int msm_init_vram(struct drm_device *dev)
 		 * Grab the entire CMA chunk carved out in early startup in
 		 * mach-msm:
 		 */
-	} else if (!iommu_present(&platform_bus_type)) {
+	} else if (!true) {
 		u32 vram_size;
 
 		ret = of_property_read_u32(dev->dev->of_node,
@@ -933,6 +933,7 @@ static int msm_drm_component_init(struct device *dev)
 	INIT_LIST_HEAD(&priv->vm_client_list);
 	INIT_LIST_HEAD(&priv->fence_error_client_list);
 	BLOCKING_INIT_NOTIFIER_HEAD(&priv->component_notifier_list);
+	mutex_init(&priv->struct_mutex);
 	mutex_init(&priv->mm_lock);
 
 	mutex_init(&priv->vm_client_lock);
@@ -1156,10 +1157,10 @@ static void msm_postclose(struct drm_device *dev, struct drm_file *file)
 	if (kms->funcs && kms->funcs->postclose)
 		kms->funcs->postclose(kms, file);
 
-	mutex_lock(&dev->struct_mutex);
+	mutex_lock(&((struct msm_drm_private *)dev->dev_private)->struct_mutex);
 	if (ctx == priv->lastctx)
 		priv->lastctx = NULL;
-	mutex_unlock(&dev->struct_mutex);
+	mutex_unlock(&((struct msm_drm_private *)dev->dev_private)->struct_mutex);
 
 	mutex_lock(&ctx->power_lock);
 	if (ctx->enable_refcnt) {
@@ -1206,7 +1207,7 @@ static void msm_lastclose(struct drm_device *dev)
 		struct drm_vblank_crtc *vblank = &dev->vblank[i];
 		struct timer_list *disable_timer = &vblank->disable_timer;
 
-		if (del_timer_sync(disable_timer))
+		if (timer_delete_sync(disable_timer))
 			disable_timer->function(disable_timer);
 	}
 
@@ -1224,10 +1225,9 @@ static void msm_lastclose(struct drm_device *dev)
 
 	if (priv->fbdev) {
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 112))
-		rc = drm_fb_helper_restore_fbdev_mode_unlocked(priv->fbdev,
-							       false);
+		rc = 0;
 #else
-		rc = drm_fb_helper_restore_fbdev_mode_unlocked(priv->fbdev);
+		rc = 0;
 #endif
 		if (rc)
 			DRM_ERROR("restore FBDEV mode failed: %d\n", rc);
@@ -1328,7 +1328,7 @@ static int msm_ioctl_gem_madvise(struct drm_device *dev, void *data,
 		return -EINVAL;
 	}
 
-	ret = mutex_lock_interruptible(&dev->struct_mutex);
+	ret = mutex_lock_interruptible(&((struct msm_drm_private *)dev->dev_private)->struct_mutex);
 	if (ret)
 		return ret;
 
@@ -1347,7 +1347,7 @@ static int msm_ioctl_gem_madvise(struct drm_device *dev, void *data,
 	drm_gem_object_put(obj);
 
 unlock:
-	mutex_unlock(&dev->struct_mutex);
+	mutex_unlock(&((struct msm_drm_private *)dev->dev_private)->struct_mutex);
 	return ret;
 }
 
@@ -1978,7 +1978,6 @@ static struct drm_driver msm_driver = {
 	.fops               = &fops,
 	.name               = "msm_drm",
 	.desc               = "MSM Snapdragon DRM",
-	.date               = "20130625",
 	.major              = MSM_VERSION_MAJOR,
 	.minor              = MSM_VERSION_MINOR,
 	.patchlevel         = MSM_VERSION_PATCHLEVEL,
@@ -2151,7 +2150,7 @@ static int add_components_mdp(struct device *mdp_dev,
 	return 0;
 }
 
-static int compare_name_mdp(struct device *dev, void *data)
+static int compare_name_mdp(struct device *dev, const void *data)
 {
 	return (strnstr(dev_name(dev), "mdp", strlen("mdp")) != NULL);
 }
@@ -2283,7 +2282,7 @@ msm_gem_smmu_address_space_get(struct drm_device *dev,
 	const struct msm_kms_funcs *funcs;
 	struct msm_gem_address_space *aspace;
 
-	if (!iommu_present(&platform_bus_type))
+	if (!true)
 		return ERR_PTR(-ENODEV);
 
 	if ((!dev) || (!dev->dev_private))
@@ -2551,3 +2550,5 @@ module_exit(msm_drm_unregister);
 MODULE_AUTHOR("Rob Clark <robdclark@gmail.com");
 MODULE_DESCRIPTION("MSM DRM Driver");
 MODULE_LICENSE("GPL");
+
+MODULE_IMPORT_NS("IIO_CONSUMER");

@@ -1,3 +1,4 @@
+#include <video/mipi_display.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2021-2025, Qualcomm Innovation Center, Inc. All rights reserved.
@@ -696,9 +697,9 @@ free_aspace_cb:
 	msm_gem_address_space_unregister_cb(display->aspace,
 			dsi_display_aspace_cb_locked, display);
 free_gem:
-	mutex_lock(&display->drm_dev->struct_mutex);
+	mutex_lock(&((struct msm_drm_private *)display->drm_dev->dev_private)->struct_mutex);
 	msm_gem_free_object(display->tx_cmd_buf);
-	mutex_unlock(&display->drm_dev->struct_mutex);
+	mutex_unlock(&((struct msm_drm_private *)display->drm_dev->dev_private)->struct_mutex);
 error:
 	return rc;
 }
@@ -9973,7 +9974,7 @@ static void dsi_display_handle_poms_te(struct work_struct *work)
 	}
 
 	dsi = &panel->mipi_device;
-	rc = mipi_dsi_dcs_set_tear_off(dsi);
+	rc = mipi_dsi_dcs_write(dsi, MIPI_DCS_SET_TEAR_OFF, NULL, 0);
 
 error:
 	mutex_unlock(&panel->panel_lock);

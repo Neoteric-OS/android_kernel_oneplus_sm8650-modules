@@ -1093,7 +1093,7 @@ static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
 		new_mode = _sde_kms_get_blank(crtc->state, connector->state);
 
 		if (old_conn_state->crtc) {
-			old_crtc_state = drm_atomic_get_existing_crtc_state(
+			old_crtc_state = drm_atomic_get_new_crtc_state(
 					old_state, old_conn_state->crtc);
 
 			old_fps = drm_mode_vrefresh(&old_crtc_state->mode);
@@ -3203,7 +3203,7 @@ retry:
 		goto end;
 	}
 
-	state = drm_atomic_state_alloc(dev);
+	state = drm_atomic_commit_alloc(dev);
 	if (!state) {
 		ret = -ENOMEM;
 		goto end;
@@ -3316,7 +3316,7 @@ static void sde_kms_lastclose(struct msm_kms *kms)
 
 	drm_modeset_acquire_init(&ctx, 0);
 
-	state = drm_atomic_state_alloc(dev);
+	state = drm_atomic_commit_alloc(dev);
 	if (!state) {
 		ret = -ENOMEM;
 		goto out_ctx;
@@ -4377,7 +4377,7 @@ retry:
 		goto end;
 	}
 
-	state = drm_atomic_state_alloc(dev);
+	state = drm_atomic_commit_alloc(dev);
 	if (!state) {
 		DRM_ERROR("failed to allocate atomic state, %d\n", ret);
 		goto end;
@@ -4630,7 +4630,7 @@ retry:
 	}
 
 	/* create atomic state to disable all CRTCs */
-	state = drm_atomic_state_alloc(ddev);
+	state = drm_atomic_commit_alloc(ddev);
 	if (!state) {
 		ret = -ENOMEM;
 		DRM_ERROR("failed to allocate crtc disable state, %d\n", ret);

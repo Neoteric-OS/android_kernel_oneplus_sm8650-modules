@@ -1319,6 +1319,7 @@ struct msm_drm_private {
 	 * to detect and reject faults from copy_from_user() for submit
 	 * ioctl.
 	 */
+	struct mutex struct_mutex;
 	struct task_struct *struct_mutex_task;
 
 	/* list of clients waiting for events */
@@ -1548,7 +1549,7 @@ struct drm_framebuffer *msm_framebuffer_init(struct drm_device *dev,
 		const struct drm_mode_fb_cmd2 *mode_cmd,
 		struct drm_gem_object **bos);
 struct drm_framebuffer *msm_framebuffer_create(struct drm_device *dev,
-		struct drm_file *file, const struct drm_mode_fb_cmd2 *mode_cmd);
+		struct drm_file *file, const struct drm_format_info *info, const struct drm_mode_fb_cmd2 *mode_cmd);
 int msm_framebuffer_set_cache_hint(struct drm_framebuffer *fb,
 		u32 flags, u32 rd_type, u32 wr_type);
 int msm_framebuffer_get_cache_hint(struct drm_framebuffer *fb,

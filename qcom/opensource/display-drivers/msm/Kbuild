@@ -1,3 +1,31 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+ccflags-y += -include drm/drm_print.h
+subdir-ccflags-y += -include drm/drm_print.h
+export DISPLAY_ROOT ?= $(abspath $(src)/..)
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/mm-drivers/msm_ext_display/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/mm-drivers/hw_fence/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/mm-drivers/sync_fence/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/mmrm-driver/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/securemsm-kernel/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/synx-kernel/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+OPLUS_FEATURE_DISPLAY := y
+OPLUS_FEATURE_DISPLAY_ADFR := y
+OPLUS_FEATURE_DISPLAY_TEMP_COMPENSATION := y
+OPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT := y
+OPLUS_FEATURE_TP_BASIC := y
+ccflags-y += -I$(DISPLAY_ROOT)/oplus/common/trackpoint -I$(DISPLAY_ROOT)/oplus/SM8750 -I$(DISPLAY_ROOT)/oplus/SM8750/include
+LINUX_INC += -I$(DISPLAY_ROOT)/oplus/common/trackpoint
+CDEFINES += -DOPLUS_TRACKPOINT_REPORT_ENABLE
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/device_info/device_info/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/device_info/oplus_fpga/fpga_notify/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/touchpanel/touchpanel_notify/Module.symvers
+ccflags-y += -DCONFIG_OPLUS_TRACKPOINT_REPORT=1 -DOPLUS_TRACKPOINT_REPORT -DOPLUS_TRACKPOINT_REPORT_ENABLE
+ccflags-y += -DOPLUS_FEATURE_DISPLAY -DOPLUS_FEATURE_DISPLAY_ADFR -DOPLUS_FEATURE_DISPLAY_HIGH_PRECISION -DOPLUS_FEATURE_DISPLAY_TEMP_COMPENSATION -DOPLUS_FEATURE_DISPLAY_ONSCREENFINGERPRINT -DOPLUS_TRACKPOINT_REPORT -DOPLUS_FEATURE_APDMR -DOPLUS_FEATURE_AP_UIR_DIMMING -DOPLUS_FEATURE_TP_BASIC
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/device_info/oplus_fpga/Module.symvers
+# END INLINE_6_12_GLUE
+
 # SPDX-License-Identifier: GPL-2.0-only
 
 KDIR := $(TOP)/kernel_platform/msm-kernel
@@ -350,3 +378,7 @@ msm_drm-$(OPLUS_FEATURE_TP_BASIC) += ../oplus/SM8750/oplus_display_notify_tp.o
 ccflags-$(OPLUS_FEATURE_DISPLAY) += \
 	-I$(DISPLAY_ROOT)/oplus/SM8750 \
 	-I$(DISPLAY_ROOT)/oplus/SM8750/include \
+
+obj-m += ../oplus/common/trackpoint/oplus_trackpoint_report.o
+
+ccflags-y += -Ddrm_atomic_state=drm_atomic_commit -Ddrm_atomic_state_get=drm_atomic_commit_get -Ddrm_atomic_state_put=drm_atomic_commit_put -Ddrm_atomic_state_clear=drm_atomic_commit_clear -Ddrm_atomic_state_init=drm_atomic_commit_init -Ddrm_atomic_state_default_clear=drm_atomic_commit_default_clear -Ddrm_atomic_state_default_release=drm_atomic_commit_default_release
