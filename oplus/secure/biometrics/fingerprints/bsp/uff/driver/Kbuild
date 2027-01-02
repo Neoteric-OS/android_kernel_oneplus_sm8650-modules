@@ -1,0 +1,22 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/touchpanel/touchpanel_notify/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/device_info/device_info/Module.symvers
+ccflags-y += -I$(inline-root)/oplus/kernel/touchpanel/oplus_touchscreen_v2/touchpanel_notify
+# END INLINE_6_12_GLUE
+
+obj-m += oplus_bsp_uff_fp_driver.o
+oplus_bsp_uff_fp_driver-y := fp_driver.o \
+	fp_platform.o \
+	fingerprint_event.o \
+	fp_health.o \
+	fp_netlink.o \
+	fp_fault_inject.o
+CFLAGS_fp_driver.o += -I$(abspath $(src)) -DCONFIG_OPLUS_FINGERPRINT_GKI_ENABLE -DCONFIG_TOUCHPANEL_NOTIFY -DQCOM_PLATFORM
+CFLAGS_fp_platform.o += -I$(abspath $(src)) -DCONFIG_OPLUS_FINGERPRINT_GKI_ENABLE -DCONFIG_TOUCHPANEL_NOTIFY -DQCOM_PLATFORM
+CFLAGS_fingerprint_event.o += -I$(abspath $(src)) -DCONFIG_OPLUS_FINGERPRINT_GKI_ENABLE -DCONFIG_TOUCHPANEL_NOTIFY -DQCOM_PLATFORM
+CFLAGS_fp_health.o += -I$(abspath $(src)) -DCONFIG_OPLUS_FINGERPRINT_GKI_ENABLE -DCONFIG_TOUCHPANEL_NOTIFY -DQCOM_PLATFORM
+CFLAGS_fp_netlink.o += -I$(abspath $(src)) -DCONFIG_OPLUS_FINGERPRINT_GKI_ENABLE -DCONFIG_TOUCHPANEL_NOTIFY -DQCOM_PLATFORM
+CFLAGS_fp_fault_inject.o += -I$(abspath $(src)) -DCONFIG_OPLUS_FINGERPRINT_GKI_ENABLE -DCONFIG_TOUCHPANEL_NOTIFY -DQCOM_PLATFORM
+

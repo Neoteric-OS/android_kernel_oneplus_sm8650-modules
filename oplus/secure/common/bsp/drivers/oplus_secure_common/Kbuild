@@ -1,17 +1,8 @@
-ifeq ($(CONFIG_OPLUS_SECURE_QCOM),y)
-ccflags-y += -DQCOM_PLATFORM
-else ifeq ($(CONFIG_OPLUS_SECURE_MTK),y)
-ccflags-y += -DMTK_PLATFORM
-endif
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+# END INLINE_6_12_GLUE
 
-ifeq ($(OPLUS_OUT_OF_TREE_KO),y)
-ccflags-y += -DCONFIG_OPLUS_SECURE_COMMON_MODULE=1
-endif
+obj-m += oplus_secure_common.o
+CFLAGS_oplus_secure_common.o += -I$(abspath $(src)) -DQCOM_PLATFORM -DQCOM_QSEELOG_ENCRYPT
 
-ifeq ($(CONFIG_QCOM_QSEELOG_ENCRYPT),y)
-ccflags-y += -DQCOM_QSEELOG_ENCRYPT
-endif
-
-ifneq ($(TARGET_PRODUCT),qssi)
-obj-$(CONFIG_OPLUS_SECURE_COMMON) += oplus_secure_common.o
-endif
