@@ -2140,7 +2140,7 @@ static int lpass_cdc_tx_macro_init(struct snd_soc_component *component)
 		return ret;
 	}
 
-	ret = snd_soc_dapm_new_widgets(dapm->card);
+	ret = snd_soc_dapm_new_widgets(component->card);
 	if (ret < 0) {
 		dev_err(tx_dev, "%s: Failed to add widgets\n", __func__);
 		return ret;

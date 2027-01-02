@@ -1,3 +1,18 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../..)/scripts/inline/common.mk
+export AUDIO_ROOT ?= $(abspath $(src))
+subdir-ccflags-y += -I$(AUDIO_ROOT)/include -I$(AUDIO_ROOT)/include/uapi -I$(AUDIO_ROOT)/include/uapi/audio -I$(AUDIO_ROOT)/../../../oplus/kernel/audio/oplus_audio_daemon -include $(AUDIO_ROOT)/config/pineappleautoconf.h -include $(AUDIO_ROOT)/include/audio_compat_73.h
+export MODNAME ?= audio_dlkm
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/mm-drivers/msm_ext_display/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+# END INLINE_6_12_GLUE
+
+ifeq ($(CONFIG_ARCH_PINEAPPLE), y)
+	include $(AUDIO_ROOT)/config/pineappleauto.conf
+	export INCS += -include $(AUDIO_ROOT)/config/pineappleautoconf.h -include $(AUDIO_ROOT)/include/audio_compat_73.h
+	export INCS += -I$(AUDIO_ROOT)/../../../oplus/kernel/audio/oplus_audio_daemon
+endif
+
 ifeq ($(CONFIG_ARCH_SUN), y)
 	include $(AUDIO_ROOT)/config/sunauto.conf
 	export INCS += -include $(AUDIO_ROOT)/config/sunautoconf.h

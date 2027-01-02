@@ -37,7 +37,7 @@
 #include "feedback/oplus_audio_kernel_fb.h"
 #endif /* CONFIG_OPLUS_FEATURE_MM_FEEDBACK */
 
-MODULE_IMPORT_NS(DMA_BUF);
+MODULE_IMPORT_NS("DMA_BUF");
 
 #define MSM_AUDIO_ION_PROBED (1 << 0)
 
