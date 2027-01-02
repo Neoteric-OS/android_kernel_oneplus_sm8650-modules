@@ -676,16 +676,17 @@ int dp_drm_bridge_init(void *data, struct drm_encoder *encoder,
 	struct dp_display *display = data;
 	struct msm_drm_private *priv = NULL;
 
-	bridge = kzalloc(sizeof(*bridge), GFP_KERNEL);
-	if (!bridge) {
-		rc = -ENOMEM;
+	dev = display->drm_dev;
+	bridge = devm_drm_bridge_alloc(dev->dev, struct dp_bridge, base,
+				       &dp_bridge_ops);
+	if (IS_ERR(bridge)) {
+		rc = PTR_ERR(bridge);
 		goto error;
 	}
 
-	dev = display->drm_dev;
 	bridge->display = display;
-	bridge->base.funcs = &dp_bridge_ops;
 	bridge->base.encoder = encoder;
+	drm_bridge_add(&bridge->base);
 
 	priv = dev->dev_private;
 
@@ -708,7 +709,7 @@ int dp_drm_bridge_init(void *data, struct drm_encoder *encoder,
 
 	return 0;
 error_free_bridge:
-	kfree(bridge);
+	drm_bridge_remove(&bridge->base);
 error:
 	return rc;
 }
@@ -718,7 +719,8 @@ void dp_drm_bridge_deinit(void *data)
 	struct dp_display *display = data;
 	struct dp_bridge *bridge = display->bridge;
 
-	kfree(bridge);
+	if (bridge)
+		drm_bridge_remove(&bridge->base);
 }
 
 enum drm_mode_status dp_connector_mode_valid(struct drm_connector *connector,
