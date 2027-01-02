@@ -1,9 +1,24 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+export WLAN_PLATFORM_ROOT ?= $(abspath $(src))
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+# END INLINE_6_12_GLUE
+
+ifeq ($(CONFIG_ARCH_PINEAPPLE), y)
+include \
+	$(WLAN_PLATFORM_ROOT)/cnss2/pineapple_gki_defconfig \
+	$(WLAN_PLATFORM_ROOT)/cnss_genl/pineapple_gki_defconfig \
+	$(WLAN_PLATFORM_ROOT)/cnss_prealloc/pineapple_gki_defconfig \
+	$(WLAN_PLATFORM_ROOT)/cnss_utils/pineapple_gki_defconfig \
+	$(WLAN_PLATFORM_ROOT)/icnss2/pineapple_gki_defconfig
+else
 include \
 	$(WLAN_PLATFORM_ROOT)/cnss2/sun_gki_defconfig \
 	$(WLAN_PLATFORM_ROOT)/cnss_genl/sun_gki_defconfig \
 	$(WLAN_PLATFORM_ROOT)/cnss_prealloc/sun_gki_defconfig \
 	$(WLAN_PLATFORM_ROOT)/cnss_utils/sun_gki_defconfig \
 	$(WLAN_PLATFORM_ROOT)/icnss2/sun_gki_defconfig
+endif
 
 
 ifeq ($(CONFIG_CNSS_OUT_OF_TREE),y)
