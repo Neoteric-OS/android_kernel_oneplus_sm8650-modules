@@ -1,5 +1,10 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/datarmnet-ext/mem/Module.symvers
+# END INLINE_6_12_GLUE
+
 # SPDX-License-Identifier: GPL-2.0-only
-DATAIPADRVTOP = $(srctree)/$(src)
+DATAIPADRVTOP = $(abspath $(src))
 
 #MSMs - GKI
 ifeq ($(CONFIG_ARCH_LAHAINA), y)
