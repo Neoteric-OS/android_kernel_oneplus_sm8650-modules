@@ -6235,10 +6235,13 @@ static int icnss_smmu_dt_parse(struct icnss_priv *priv)
 			icnss_pr_dbg("SMMU S1 stage enabled\n");
 			priv->smmu_s1_enable = true;
 			if (priv->device_id == WCN6750_DEVICE_ID ||
-			    priv->device_id == WCN6450_DEVICE_ID)
-				iommu_set_fault_handler(priv->iommu_domain,
-						icnss_smmu_fault_handler,
-						priv);
+			    priv->device_id == WCN6450_DEVICE_ID) {
+				if (priv->iommu_domain &&
+				    priv->iommu_domain->cookie_type == IOMMU_COOKIE_NONE)
+					iommu_set_fault_handler(priv->iommu_domain,
+							icnss_smmu_fault_handler,
+							priv);
+			}
 			else if (priv->device_id == WCN7750_DEVICE_ID ||
 				 priv->device_id == WCN8750_DEVICE_ID)
 				icnss_register_iommu_fault_handler_irq(priv);
