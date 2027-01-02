@@ -225,6 +225,7 @@ struct oplus_chg_vooc {
 	int curr_level;
 	int temp_over_count;
 	int cool_down;
+	int pre_ret_info;
 	bool fw_update_flag;
 	bool vooc_fw_update_newmethod;
 	bool cpa_support;
@@ -3051,7 +3052,6 @@ static void oplus_vooc_fastchg_work(struct work_struct *work)
 	bool data_err = false;
 	int data = 0;
 	int ret_info = 0, ret_tmp;
-	static int pre_ret_info = 0;
 	int rc;
 	char buf[1] = { 0 };
 	int temp_curr;
@@ -3139,7 +3139,7 @@ static void oplus_vooc_fastchg_work(struct work_struct *work)
 		oplus_select_abnormal_max_cur(chip);
 		chip->vooc_strategy_change_count = 0;
 		ret_info = VOOC_DEF_REPLY_DATA;
-		pre_ret_info = CP_CURR_LIMIT_7BIT_MAX;
+		chip->pre_ret_info = CP_CURR_LIMIT_7BIT_MAX - 1;
 		break;
 	case VOOC_NOTIFY_FAST_ABSENT:
 		chip->adapter_model_factory = false;
@@ -3199,30 +3199,30 @@ static void oplus_vooc_fastchg_work(struct work_struct *work)
 				chip, ret_info, chip->abnormal_allowed_current_max,
 				chip->sid, config->data_width == 7);
 		}
-		chg_info("ret_info:%d pre_ret_info:%d\n", ret_info, pre_ret_info);
+		chg_info("ret_info:%d pre_ret_info:%d\n", ret_info, chip->pre_ret_info);
 		if (config->data_width == DATA_WIDTH_V2) {
 			if (chip->soc > 85) {
 				ret_info = oplus_vooc_get_min_curr_level(
-						chip, ret_info, pre_ret_info,
+						chip, ret_info, chip->pre_ret_info,
 						chip->sid, config->data_width == DATA_WIDTH_V2);
 				if (config->vooc_curr_table_type == VOOC_CP_CURR_TABLE) {
-					pre_ret_info = (ret_info <= chip->cp_cooldown_limit_percent_85) ?
+					chip->pre_ret_info = (ret_info <= chip->cp_cooldown_limit_percent_85) ?
 							chip->cp_cooldown_limit_percent_85 : ret_info;
 				} else {
-					pre_ret_info = (ret_info <= CURR_LIMIT_7BIT_2_0A) ? CURR_LIMIT_7BIT_2_0A : ret_info;
+					chip->pre_ret_info = (ret_info <= CURR_LIMIT_7BIT_2_0A) ? CURR_LIMIT_7BIT_2_0A : ret_info;
 				}
 			} else if (chip->soc > 75) {
 				ret_info = oplus_vooc_get_min_curr_level(
-						chip, ret_info, pre_ret_info,
+						chip, ret_info, chip->pre_ret_info,
 						chip->sid, config->data_width == DATA_WIDTH_V2);
 				if (config->vooc_curr_table_type == VOOC_CP_CURR_TABLE) {
-					pre_ret_info = (ret_info <= chip->cp_cooldown_limit_percent_75) ?
+					chip->pre_ret_info = (ret_info <= chip->cp_cooldown_limit_percent_75) ?
 							chip->cp_cooldown_limit_percent_75 : ret_info;
 				} else {
-					pre_ret_info = (ret_info <= CURR_LIMIT_7BIT_3_0A) ? CURR_LIMIT_7BIT_3_0A : ret_info;
+					chip->pre_ret_info = (ret_info <= CURR_LIMIT_7BIT_3_0A) ? CURR_LIMIT_7BIT_3_0A : ret_info;
 				}
 			} else {
-				pre_ret_info = ret_info;
+				chip->pre_ret_info = ret_info;
 			}
 		}
 		if (oplus_wired_get_bcc_curr_done_status(chip->wired_topic) ==
@@ -4127,6 +4127,7 @@ static void oplus_vooc_comm_subs_callback(struct mms_subscribe *subs,
 			oplus_mms_get_item_data(chip->comm_topic, id, &data,
 						false);
 			chip->cool_down = data.intval;
+			chip->pre_ret_info = CP_CURR_LIMIT_7BIT_MAX - 1;
 			break;
 		case COMM_ITEM_CHARGING_DISABLE:
 		case COMM_ITEM_CHARGE_SUSPEND:
