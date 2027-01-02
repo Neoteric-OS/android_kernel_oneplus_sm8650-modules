@@ -1,4 +1,11 @@
-ifeq ($(CONFIG_ARCH_SUN), y)
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../..)/scripts/inline/common.mk
+export BT_ROOT ?= $(abspath $(src))
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/audio-kernel/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/wlan/platform/Module.symvers
+# END INLINE_6_12_GLUE
+
+ifneq (, $(filter y, $(CONFIG_ARCH_SUN) $(CONFIG_ARCH_PINEAPPLE)))
 export CONFIG_MSM_BT_POWER := m
 export CONFIG_I2C_RTC6226_QCA := m
 export CONFIG_SLIM_BTFM_CODEC := m
