@@ -1,3 +1,14 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+export WLAN_ROOT ?= $(abspath $(src))
+export MODNAME ?= qca_cld3_kiwi_v2
+export CONFIG_QCA_CLD_WLAN_PROFILE ?= pineapple_gki_kiwi-v2
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/wlan/platform/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/dataipa/drivers/platform/msm/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+ccflags-y += -I$(inline-root)/qcom/opensource/dataipa/drivers/platform/msm/include -I$(inline-root)/qcom/opensource/dataipa/drivers/platform/msm/include/uapi
+# END INLINE_6_12_GLUE
+
 # We can build either as part of a standalone Kernel build or as
 # an external module.  Determine which mechanism is being used
 ifeq ($(MODNAME),)
@@ -54,6 +65,8 @@ include \
 	$(WLAN_PLATFORM_ROOT)/cnss_utils/sun_gki_defconfig \
 
 include $(WLAN_ROOT)/configs/$(CONFIG_QCA_CLD_WLAN_PROFILE)_defconfig
+override CONFIG_QCA_CLD_WLAN := m
+override CONFIG_FEATURE_SMEM_MAILBOX := n
 
 ifeq ($(CONFIG_QCA_WIFI_FTM),y)
 ifeq ($(CONFIG_LINUX_QCMBR),y)
