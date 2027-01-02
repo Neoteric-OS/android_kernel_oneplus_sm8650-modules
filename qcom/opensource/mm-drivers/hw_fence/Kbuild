@@ -1,3 +1,8 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+export MSM_HW_FENCE_ROOT ?= $(abspath $(src)/..)/
+# END INLINE_6_12_GLUE
+
 # SPDX-License-Identifier: GPL-2.0-only
 
 KDIR := $(TOP)/kernel_platform/msm-kernel
