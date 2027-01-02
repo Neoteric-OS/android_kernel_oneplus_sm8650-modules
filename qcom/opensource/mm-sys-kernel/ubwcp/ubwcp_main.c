@@ -3185,7 +3185,7 @@ static int ubwcp_probe_cb_buf(struct platform_device *pdev)
 
 	ubwcp->dev_buf_cb = &pdev->dev;
 	domain = iommu_get_domain_for_dev(ubwcp->dev_buf_cb);
-	if (domain)
+	if (domain && domain->cookie_type == IOMMU_COOKIE_NONE)
 		iommu_set_fault_handler(domain, ubwcp_iommu_fault_handler, ubwcp->dev_buf_cb);
 
 	if (ubwcp->dev_desc_cb)
@@ -3244,7 +3244,7 @@ static int ubwcp_probe_cb_desc(struct platform_device *pdev)
 	}
 
 	domain = iommu_get_domain_for_dev(ubwcp->dev_desc_cb);
-	if (domain)
+	if (domain && domain->cookie_type == IOMMU_COOKIE_NONE)
 		iommu_set_fault_handler(domain, ubwcp_iommu_fault_handler, ubwcp->dev_desc_cb);
 
 	if (ubwcp->dev_buf_cb)
