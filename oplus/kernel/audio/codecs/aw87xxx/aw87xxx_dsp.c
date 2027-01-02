@@ -23,7 +23,9 @@
 #include "aw87xxx_log.h"
 #include "aw87xxx_dsp.h"
 
+#if defined(AW_QCOM_OPEN_DSP_PLATFORM) || defined(AW_MTK_OPEN_DSP_PLATFORM)
 static DEFINE_MUTEX(g_dsp_lock);
+#endif
 static unsigned int g_spin_value;
 
 static int g_rx_topo_id = AW_RX_DEFAULT_TOPO_ID;
