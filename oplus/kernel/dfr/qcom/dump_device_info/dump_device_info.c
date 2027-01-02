@@ -334,5 +334,5 @@ module_exit(dump_device_info_exit);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("leo.liuch");
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
-MODULE_IMPORT_NS(MINIDUMP);
+MODULE_IMPORT_NS("MINIDUMP");
 #endif

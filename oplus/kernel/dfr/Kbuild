@@ -1,0 +1,38 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/dft/Module.symvers
+# END INLINE_6_12_GLUE
+
+obj-m += oplus_bsp_dfr_dump_device_info.o
+oplus_bsp_dfr_dump_device_info-y := qcom/dump_device_info/dump_device_info.o
+CFLAGS_qcom/dump_device_info/dump_device_info.o += -I$(abspath $(src))/qcom/dump_device_info
+
+obj-m += oplus_bsp_dfr_dump_reason.o
+oplus_bsp_dfr_dump_reason-y := qcom/dump_reason/dump_reason.o
+CFLAGS_qcom/dump_reason/dump_reason.o += -I$(abspath $(src))/qcom/dump_reason
+
+obj-m += oplus_bsp_dfr_keyevent_handler.o
+oplus_bsp_dfr_keyevent_handler-y := common/keyevent_handler/keyevent_handler.o
+CFLAGS_common/keyevent_handler/keyevent_handler.o += -I$(abspath $(src))/common/keyevent_handler
+
+obj-m += oplus_bsp_dfr_pmic_monitor.o
+oplus_bsp_dfr_pmic_monitor-y := qcom/qcom_pmic_monitor/main.o \
+	qcom/qcom_pmic_monitor/oplus_ocp_dev.o \
+	qcom/qcom_pmic_monitor/oplus_ocp_state_nvmem.o \
+	qcom/qcom_pmic_monitor/oplus_pmic_info_smem.o \
+	qcom/qcom_pmic_monitor/oplus_pmic_machine_state.o
+CFLAGS_qcom/qcom_pmic_monitor/main.o += -I$(abspath $(src))/qcom/qcom_pmic_monitor
+CFLAGS_qcom/qcom_pmic_monitor/oplus_ocp_dev.o += -I$(abspath $(src))/qcom/qcom_pmic_monitor
+CFLAGS_qcom/qcom_pmic_monitor/oplus_ocp_state_nvmem.o += -I$(abspath $(src))/qcom/qcom_pmic_monitor
+CFLAGS_qcom/qcom_pmic_monitor/oplus_pmic_info_smem.o += -I$(abspath $(src))/qcom/qcom_pmic_monitor
+CFLAGS_qcom/qcom_pmic_monitor/oplus_pmic_machine_state.o += -I$(abspath $(src))/qcom/qcom_pmic_monitor
+
+obj-m += oplus_bsp_dfr_pmic_watchdog.o
+oplus_bsp_dfr_pmic_watchdog-y := qcom/qcom_pmicwd/qcom_pmicwd.o \
+	qcom/qcom_pmicwd/qcom_pmicwd_inject.o \
+	qcom/qcom_pmicwd/qcom_pwkpwr.o
+CFLAGS_qcom/qcom_pmicwd/qcom_pmicwd.o += -I$(abspath $(src))/qcom/qcom_pmicwd
+CFLAGS_qcom/qcom_pmicwd/qcom_pmicwd_inject.o += -I$(abspath $(src))/qcom/qcom_pmicwd
+CFLAGS_qcom/qcom_pmicwd/qcom_pwkpwr.o += -I$(abspath $(src))/qcom/qcom_pmicwd
+
