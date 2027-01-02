@@ -1,13 +1,19 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/datarmnet-ext/mem/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/dataipa/drivers/platform/msm/Module.symvers
+# END INLINE_6_12_GLUE
+
 ifneq (, $(filter y, $(CONFIG_ARCH_PINEAPPLE) $(CONFIG_ARCH_SUN) $(CONFIG_ARCH_PARROT) $(CONFIG_ARCH_MONACO)))
 ccflags-y	+= -DCONFIG_RMNET_LA_PLATFORM
 endif
 
 ccflags-y += \
-	-DRMNET_TRACE_INCLUDE_PATH=$(srctree)/$(src) \
-	-I$(srctree)/$(src)/../../dataipa/drivers/platform/msm/include \
-	-I$(srctree)/$(src)/../../dataipa/drivers/platform/msm/include/uapi \
-	-I$(srctree)/$(src)/../../datarmnet-ext/mem \
-	-include $(srctree)/$(src)/../../dataipa/config/dataipa_vendor.h
+	-DRMNET_TRACE_INCLUDE_PATH=$(abspath $(src)) \
+	-I$(abspath $(src))/../../dataipa/drivers/platform/msm/include \
+	-I$(abspath $(src))/../../dataipa/drivers/platform/msm/include/uapi \
+	-I$(abspath $(src))/../../datarmnet-ext/mem \
+	-include $(abspath $(src))/../../dataipa/config/dataipa_vendor.h
 
 obj-m += rmnet_core.o
 
