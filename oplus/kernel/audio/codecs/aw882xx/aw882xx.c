@@ -73,12 +73,26 @@ static const char *const aw882xx_spin[] = {"spin_0", "spin_90",
  *
  ******************************************************/
 #ifdef AW_KERNEL_VER_OVER_4_19_1
+static struct snd_soc_component *aw882xx_kcontrol_component(struct snd_kcontrol *kc)
+{
+	return snd_kcontrol_chip(kc);
+}
+static void aw882xx_unregister_component(struct device *dev)
+{
+	snd_soc_unregister_component(dev);
+}
+static int aw882xx_register_component(struct device *dev,
+	const struct snd_soc_component_driver *drv,
+	struct snd_soc_dai_driver *dai, int num)
+{
+	return snd_soc_register_component_d(dev, drv, dai, num);
+}
 static struct aw_componet_codec_ops aw_componet_codec_ops = {
-	.kcontrol_codec = snd_soc_kcontrol_component,
+	.kcontrol_codec = aw882xx_kcontrol_component,
 	.codec_get_drvdata = snd_soc_component_get_drvdata,
 	.add_codec_controls = snd_soc_add_component_controls,
-	.unregister_codec = snd_soc_unregister_component,
-	.register_codec = snd_soc_register_component,
+	.unregister_codec = aw882xx_unregister_component,
+	.register_codec = aw882xx_register_component,
 };
 #else
 static struct aw_componet_codec_ops aw_componet_codec_ops = {
