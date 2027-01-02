@@ -758,6 +758,10 @@ static void syna_dev_report_input_events(struct syna_tcm *tcm)
 				touch_data->gesture_id);
 
 			switch (touch_data->gesture_id) {
+			case DTAP_DETECT:
+				touch_data->gesture_type = DOU_TAP;
+				break;
+
 			case CIRCLE_DETECT:
 				touch_data->gesture_type = CIRCLE_GESTURE;
 				break;
@@ -909,10 +913,13 @@ static void syna_dev_report_input_events(struct syna_tcm *tcm)
 					input_sync(input_dev);
 					touchpanel_event_call_notifier(EVENT_ACTION_UNDER_WATER, (void *)&tcm->under_water);
 				}
-			} else if (touch_data->gesture_id == DTAP_DETECT) {
-				input_report_key(input_dev, KEY_WAKEUP, 1);
+			} else if (touch_data->gesture_id == DTAP_DETECT ||
+					touch_data->gesture_id == STAP_DETECT) {
+				if (tcm->pdev)
+					pm_wakeup_event(&tcm->pdev->dev, 1000);
+				input_report_key(input_dev, KEY_F4, 1);
 				input_sync(input_dev);
-				input_report_key(input_dev, KEY_WAKEUP, 0);
+				input_report_key(input_dev, KEY_F4, 0);
 				input_sync(input_dev);
 			} else {
 				input_report_key(input_dev, KEY_GESTURE_START + touch_data->gesture_type, 1);
@@ -1094,6 +1101,8 @@ static int syna_dev_create_input_device(struct syna_tcm *tcm)
 
 	set_bit(KEY_SLEEP, input_dev->keybit);
 #ifdef ENABLE_WAKEUP_GESTURE
+	set_bit(KEY_F4, input_dev->keybit);
+	input_set_capability(input_dev, EV_KEY, KEY_F4);
 	set_bit(KEY_WAKEUP, input_dev->keybit);
 	input_set_capability(input_dev, EV_KEY, KEY_WAKEUP);
 	for (i = UP_VEE; i <= S_GESTURE; i++) {
