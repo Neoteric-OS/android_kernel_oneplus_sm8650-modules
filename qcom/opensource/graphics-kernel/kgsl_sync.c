@@ -532,7 +532,7 @@ out:
 	return ret;
 }
 
-static void kgsl_sync_timeline_value_str(struct dma_fence *fence,
+static void __maybe_unused kgsl_sync_timeline_value_str(struct dma_fence *fence,
 					char *str, int size)
 {
 	struct kgsl_sync_fence *kfence = (struct kgsl_sync_fence *)fence;
@@ -575,7 +575,7 @@ put_timeline:
 	kgsl_sync_timeline_put(ktimeline);
 }
 
-static void kgsl_sync_fence_value_str(struct dma_fence *fence,
+static void __maybe_unused kgsl_sync_fence_value_str(struct dma_fence *fence,
 					char *str, int size)
 {
 	struct kgsl_sync_fence *kfence = (struct kgsl_sync_fence *)fence;
@@ -692,9 +692,6 @@ static const struct dma_fence_ops kgsl_sync_fence_ops = {
 	.signaled = kgsl_sync_fence_has_signaled,
 	.wait = dma_fence_default_wait,
 	.release = kgsl_sync_fence_release,
-
-	.fence_value_str = kgsl_sync_fence_value_str,
-	.timeline_value_str = kgsl_sync_timeline_value_str,
 };
 
 static void kgsl_sync_fence_callback(struct dma_fence *fence,
@@ -750,10 +747,7 @@ void kgsl_get_fence_name(struct dma_fence *f, char *name, u32 max_size)
 	int len = scnprintf(name, max_size, "%s %s", f->ops->get_driver_name(f),
 			f->ops->get_timeline_name(f));
 
-	if (f->ops->fence_value_str) {
-		len += scnprintf(name + len, max_size - len, ": ");
-		f->ops->fence_value_str(f, name + len, max_size - len);
-	}
+	len += scnprintf(name + len, max_size - len, ":%llu", f->seqno);
 
 }
 void kgsl_get_fence_info(struct kgsl_drawobj_sync_event *event)
@@ -1184,7 +1178,7 @@ static const char *kgsl_syncsource_driver_name(struct dma_fence *fence)
 	return "kgsl-syncsource-timeline";
 }
 
-static void kgsl_syncsource_fence_value_str(struct dma_fence *fence,
+static void __maybe_unused kgsl_syncsource_fence_value_str(struct dma_fence *fence,
 						char *str, int size)
 {
 	/*
@@ -1200,7 +1194,5 @@ static const struct dma_fence_ops kgsl_syncsource_fence_ops = {
 	.enable_signaling = kgsl_syncsource_enable_signaling,
 	.wait = dma_fence_default_wait,
 	.release = kgsl_syncsource_fence_release,
-
-	.fence_value_str = kgsl_syncsource_fence_value_str,
 };
 
