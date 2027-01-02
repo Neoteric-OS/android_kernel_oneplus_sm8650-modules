@@ -1,3 +1,9 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../..)/scripts/inline/common.mk
+export SYNX_ROOT ?= $(abspath $(src))
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/mm-drivers/hw_fence/Module.symvers
+# END INLINE_6_12_GLUE
+
 # SPDX-License-Identifier: GPL-2.0-only
 
 CONFIG_BUILD_VENDORSI := true
