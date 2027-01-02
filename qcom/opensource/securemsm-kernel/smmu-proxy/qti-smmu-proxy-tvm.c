@@ -784,7 +784,8 @@ static int cb_probe_handler(struct device *dev)
 		return -EINVAL;
 	}
 
-	iommu_set_fault_handler(domain, proxy_fault_handler, NULL);
+	if (domain && domain->cookie_type == IOMMU_COOKIE_NONE)
+		iommu_set_fault_handler(domain, proxy_fault_handler, NULL);
 	cb_devices[context_bank_id].dev = dev;
 
 	return 0;
