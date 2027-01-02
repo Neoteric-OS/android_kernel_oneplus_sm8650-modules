@@ -19506,10 +19506,12 @@ void cam_ife_hw_mgr_deinit(void)
 	g_ife_hw_mgr.debug_cfg.dentry = NULL;
 	CAM_MEM_FREE(g_ife_hw_mgr.debug_cfg.sfe_perf_counter_val);
 	CAM_MEM_FREE(g_ife_hw_mgr.debug_cfg.ife_perf_counter_val);
-	CAM_MEM_FREE(g_ife_hw_mgr.debug_cfg.sfe_perf_counter_val);
-	CAM_MEM_FREE(g_ife_hw_mgr.debug_cfg.ife_perf_counter_val);
 	CAM_MEM_FREE(g_ife_hw_mgr.debug_cfg.sfe_bus_wr_perf_counter_val);
 	CAM_MEM_FREE(g_ife_hw_mgr.debug_cfg.ife_bus_wr_perf_counter_val);
+	g_ife_hw_mgr.debug_cfg.sfe_perf_counter_val = NULL;
+	g_ife_hw_mgr.debug_cfg.ife_perf_counter_val = NULL;
+	g_ife_hw_mgr.debug_cfg.sfe_bus_wr_perf_counter_val = NULL;
+	g_ife_hw_mgr.debug_cfg.ife_bus_wr_perf_counter_val = NULL;
 
 	for (i = 0; i < CAM_IFE_CTX_MAX; i++) {
 		cam_tasklet_deinit(

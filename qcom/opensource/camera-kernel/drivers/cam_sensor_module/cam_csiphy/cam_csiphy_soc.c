@@ -353,7 +353,9 @@ int32_t cam_csiphy_parse_dt_info(struct platform_device *pdev,
 		csiphy_dev->hw_version = CSIPHY_VERSION_V213;
 		csiphy_dev->is_divisor_32_comp = true;
 		csiphy_dev->clk_lane = 0;
-	} else if (of_device_is_compatible(soc_info->dev->of_node, "qcom,csiphy-v2.2.0")) {
+	} else if (of_device_is_compatible(soc_info->dev->of_node, "qcom,csiphy-v2.2.0") ||
+		   of_device_is_compatible(soc_info->dev->of_node, "qcom,csiphy-v2.2.0-enhance") ||
+		   of_device_is_compatible(soc_info->dev->of_node, "qcom,csiphy-v2.2.0-enhance_giulia")) {
 		csiphy_dev->ctrl_reg = &ctrl_reg_2_2_0;
 		csiphy_dev->hw_version = CSIPHY_VERSION_V220;
 		csiphy_dev->is_divisor_32_comp = true;
