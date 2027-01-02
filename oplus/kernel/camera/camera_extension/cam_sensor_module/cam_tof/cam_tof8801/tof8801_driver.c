@@ -3281,7 +3281,7 @@ static void tof_remove(struct i2c_client *client)
 		input_unregister_device(chip->obj_input_dev);
 		tof8801_registered_driver.dev_registered = FALSE;
 	}
-	del_timer_sync(&chip->meas_timer); //delete measure timer
+	timer_delete_sync(&chip->meas_timer); //delete measure timer
 	CAM_EXT_INFO(CAM_EXT_TOF, "%s\n", __func__);
 	i2c_set_clientdata(client, NULL);
 
