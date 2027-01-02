@@ -95,7 +95,8 @@ void set_async_slabd_cpus(void)
 	struct cpumask *cpumask = &mask;
 	pg_data_t *pgdat = NODE_DATA(0);
 	unsigned int cpu = 0, cpufreq_max_tmp = 0;
-	struct cpufreq_policy *policy_max;
+	struct cpumask max_cpus;
+	bool found_policy = false;
 	static bool set_slabd_cpus_success = false;
 
 	if (unlikely(!async_shrink_slabd_setup))
@@ -103,6 +104,7 @@ void set_async_slabd_cpus(void)
 
 	if (likely(set_slabd_cpus_success))
 		return;
+	cpumask_clear(&max_cpus);
 	for_each_possible_cpu(cpu) {
 		struct cpufreq_policy *policy = cpufreq_cpu_get(cpu);
 
@@ -111,12 +113,17 @@ void set_async_slabd_cpus(void)
 
 		if (policy->cpuinfo.max_freq >= cpufreq_max_tmp) {
 			cpufreq_max_tmp = policy->cpuinfo.max_freq;
-			policy_max = policy;
+			cpumask_copy(&max_cpus, policy->related_cpus);
+			found_policy = true;
 		}
+		cpufreq_cpu_put(policy);
 	}
 
+	if (!found_policy)
+		return;
+
 	cpumask_copy(cpumask, cpumask_of_node(pgdat->node_id));
-	cpumask_andnot(cpumask, cpumask, policy_max->related_cpus);
+	cpumask_andnot(cpumask, cpumask, &max_cpus);
 
 	if (!cpumask_empty(cpumask)) {
 		set_cpus_allowed_ptr(shrink_slabd_tsk, cpumask);
