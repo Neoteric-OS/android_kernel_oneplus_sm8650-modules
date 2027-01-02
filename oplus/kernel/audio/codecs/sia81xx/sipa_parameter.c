@@ -232,8 +232,12 @@ void sipa_param_load_fw(struct device *dev)
 		sipa_container_loaded);
 #else
 	INIT_DELAYED_WORK(&si_pa->fw_load_work, sipa_fw_loaded_work);
-	queue_delayed_work(si_pa->sia91xx_wq,
-		&si_pa->fw_load_work, msecs_to_jiffies(LOAD_TIME_OUT));
+	if (si_pa->sia91xx_wq)
+		queue_delayed_work(si_pa->sia91xx_wq,
+			&si_pa->fw_load_work, msecs_to_jiffies(LOAD_TIME_OUT));
+	else
+		schedule_delayed_work(&si_pa->fw_load_work,
+			msecs_to_jiffies(LOAD_TIME_OUT));
 #endif
 }
 
