@@ -76,7 +76,6 @@ struct extcon_dev_data {
 };
 
 static struct extcon_dev_data *extcon_data;
-static DEFINE_MUTEX(sem);
 static int set_gpio_by_pinctrl(void)
 {
 	return pinctrl_select_state(extcon_data->key_pinctrl,
