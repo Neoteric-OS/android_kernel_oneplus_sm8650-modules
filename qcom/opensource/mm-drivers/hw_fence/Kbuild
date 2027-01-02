@@ -16,6 +16,14 @@ LINUXINCLUDE += -include $(MSM_HW_FENCE_ROOT)/config/kalamammdriversconf.h \
 		-I$(MSM_HW_FENCE_ROOT)hw_fence/include/
 endif
 
+ifeq ($(CONFIG_ARCH_PINEAPPLE), y)
+CONFIG_QTI_HW_FENCE := y
+CONFIG_QTI_HW_FENCE_USE_SYNX := y
+CONFIG_QTI_ENABLE_HW_FENCE_DEFAULT := y
+ccflags-y += -DCONFIG_QTI_HW_FENCE_USE_SYNX=1 \
+		-DCONFIG_QTI_ENABLE_HW_FENCE_DEFAULT=1
+endif
+
 ifdef CONFIG_QTI_HW_FENCE
 ccflags-y += \
 		-I$(MSM_HW_FENCE_ROOT)../synx-kernel/include/uapi/synx/media \
