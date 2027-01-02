@@ -1,0 +1,8 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+# END INLINE_6_12_GLUE
+
+obj-m += oplus_mdmfeature.o
+oplus_mdmfeature-y := mdmfeature/oplus_mdmfeature.o
+CFLAGS_mdmfeature/oplus_mdmfeature.o += -I$(abspath $(src))
+

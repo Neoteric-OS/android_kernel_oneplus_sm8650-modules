@@ -48,7 +48,7 @@ static bool write_mdmfeature_to_smem(char __user * buf, size_t count)
 {
 #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
     size_t smem_size = 0;
-    void *smem_addr;
+    void *smem_addr = NULL;
     /*get mdmfeature info from smem*/
     smem_addr = qcom_smem_get(QCOM_SMEM_HOST_ANY,
     SMEM_OPLUS_FEATURE_MAP,
@@ -66,7 +66,7 @@ static bool write_mdmfeature_to_smem(char __user * buf, size_t count)
 
 static bool read_mdmfeature_from_smem(char __user * buf, size_t* smem_size)
 {
-    void *smem_addr;
+    void *smem_addr = NULL;
     /*get mdmfeature info from smem*/
     #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
     smem_addr = qcom_smem_get(QCOM_SMEM_HOST_ANY,

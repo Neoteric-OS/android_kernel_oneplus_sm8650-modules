@@ -1,0 +1,8 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../..)/scripts/inline/common.mk
+# END INLINE_6_12_GLUE
+
+ccflags-y += -I$(abspath $(src))/common/feedback -I$(abspath $(src))/common/olc
+obj-m += kernel_fb.o olc.o
+kernel_fb-y := common/feedback/kernel_fb.o
+olc-y := common/olc/olc_debug.o common/olc/olc_main.o

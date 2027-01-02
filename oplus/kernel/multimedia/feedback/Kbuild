@@ -1,0 +1,6 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+# END INLINE_6_12_GLUE
+
+ccflags-y += -I$(abspath $(src)) -DCONFIG_OPLUS_FEATURE_MM_FEEDBACK_MODULE=1
+obj-m += oplus_mm_kevent.o oplus_mm_kevent_fb.o

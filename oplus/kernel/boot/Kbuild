@@ -1,0 +1,36 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../..)/scripts/inline/common.mk
+# END INLINE_6_12_GLUE
+
+NOSTDINC_FLAGS := -I$(abspath $(src))/include $(NOSTDINC_FLAGS)
+ccflags-y += -I$(abspath $(src))/include -include $(abspath $(src))/include/oplus_midplat.h
+ccflags-y += -I$(abspath $(src))/bootmode
+ccflags-y += -I$(abspath $(src))/bootloader_log
+ccflags-y += -I$(abspath $(src))/cmdline_parser
+ccflags-y += -I$(abspath $(src))/oplus_projectinfo
+
+CFLAGS_oplus_projectinfo/qcom/oplus_project.o += -DOPLUS_VND_BUILD_PLATFORM=\"\" -DOPLUS_VND_BUILD_CHIPSET_COMPANY=\"\" -DCONFIG_OPLUS_FEATURE_CDT_MODULE=1
+
+obj-m += oplusboot.o
+oplusboot-y := cmdline_parser/oplusboot.o
+
+obj-m += oplus_ftm_mode.o
+oplus_ftm_mode-y := cmdline_parser/oplus_ftm_mode.o
+
+obj-m += oplus_charger_present.o
+oplus_charger_present-y := cmdline_parser/oplus_charger_present.o
+
+obj-m += bootloader_log.o
+bootloader_log-y := bootloader_log/bootloader_log.o
+
+obj-m += buildvariant.o
+buildvariant-y := cmdline_parser/buildvariant.o
+
+obj-m += cdt_integrity.o
+cdt_integrity-y := cmdline_parser/cdt_integrity.o
+
+obj-m += boot_mode.o
+boot_mode-y := bootmode/boot_mode.o
+
+obj-m += oplus_bsp_boot_projectinfo.o
+oplus_bsp_boot_projectinfo-y := oplus_projectinfo/qcom/oplus_project.o
