@@ -1,3 +1,10 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../..)/scripts/inline/common.mk
+export NFC_ROOT ?= $(abspath $(src))
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/nfc/oplus_nfc/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+# END INLINE_6_12_GLUE
+
 #Makefile for qti nfc drivers
 
 include $(NFC_ROOT)/config/gki_nfc.conf
