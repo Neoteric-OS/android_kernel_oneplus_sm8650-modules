@@ -2566,7 +2566,8 @@ static int kgsl_iommu_setup_context(struct kgsl_mmu *mmu,
 		return ret;
 	}
 
-	iommu_set_fault_handler(context->domain, handler, mmu);
+	if (context->domain && context->domain->cookie_type == IOMMU_COOKIE_NONE)
+		iommu_set_fault_handler(context->domain, handler, mmu);
 
 	context->cb_num = qcom_iommu_get_context_bank_nr(context->domain);
 
@@ -2719,8 +2720,9 @@ static int iommu_probe_secure_context(struct kgsl_device *device,
 		return ret;
 	}
 
-	iommu_set_fault_handler(context->domain,
-		kgsl_iommu_secure_fault_handler, mmu);
+	if (context->domain && context->domain->cookie_type == IOMMU_COOKIE_NONE)
+		iommu_set_fault_handler(context->domain,
+			kgsl_iommu_secure_fault_handler, mmu);
 
 	context->cb_num = qcom_iommu_get_context_bank_nr(context->domain);
 

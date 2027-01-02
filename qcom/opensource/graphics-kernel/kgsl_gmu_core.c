@@ -257,8 +257,10 @@ int gmu_core_iommu_init(struct kgsl_device *device)
 
 	ret = iommu_attach_device(device->gmu_core.domain, gmu_pdev_dev);
 	if (!ret) {
-		iommu_set_fault_handler(device->gmu_core.domain,
-			gmu_core_iommu_fault_handler, device);
+		if (device->gmu_core.domain &&
+		    device->gmu_core.domain->cookie_type == IOMMU_COOKIE_NONE)
+			iommu_set_fault_handler(device->gmu_core.domain,
+				gmu_core_iommu_fault_handler, device);
 		return 0;
 	}
 

@@ -763,7 +763,8 @@ static int adreno_of_get_legacy_pwrlevels(struct adreno_device *adreno_dev,
 	ret = adreno_of_parse_pwrlevels(adreno_dev, node);
 
 	if (!ret) {
-		adreno_of_get_initial_pwrlevels(&device->pwrctrl, parent);
+		adreno_of_get_initial_pwrlevels(&device->pwrctrl,
+			of_property_present(parent, "qcom,initial-pwrlevel") ? parent : node);
 		adreno_of_get_limits(adreno_dev, parent);
 	}
 
