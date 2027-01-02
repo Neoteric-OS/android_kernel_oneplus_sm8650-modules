@@ -1,3 +1,8 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+CONFIG_RMNET_MEM ?= m
+# END INLINE_6_12_GLUE
+
 obj-m += rmnet_mem.o
 
 ccflags-y := $(call cc-option,-Wno-misleading-indentation)
