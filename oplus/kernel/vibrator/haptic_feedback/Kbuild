@@ -1,0 +1,7 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+# END INLINE_6_12_GLUE
+
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/dft/Module.symvers
+ccflags-y += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_OPLUS_FEATURE_FEEDBACK_MODULE=1
+obj-m += haptic_feedback.o

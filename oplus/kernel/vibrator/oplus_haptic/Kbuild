@@ -1,0 +1,31 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/vibrator/haptic_feedback/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/dft/Module.symvers
+# END INLINE_6_12_GLUE
+
+obj-m += oplus_haptic.o
+oplus_haptic-y := aw_haptic/aw8692x.o \
+	aw_haptic/aw8693xs.o \
+	aw_haptic/aw869xx.o \
+	aw_haptic/haptic_hv.o \
+	haptic_common/haptic_common_driver.o \
+	si_haptic/haptic.o \
+	si_haptic/haptic_mid.o \
+	si_haptic/haptic_regmap.o \
+	si_haptic/sih688x.o \
+	si_haptic/sih688x_func_config.o \
+	si_haptic/sih688x_reg.o
+CFLAGS_aw_haptic/aw8692x.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+CFLAGS_aw_haptic/aw8693xs.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+CFLAGS_aw_haptic/aw869xx.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+CFLAGS_aw_haptic/haptic_hv.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+CFLAGS_haptic_common/haptic_common_driver.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+CFLAGS_si_haptic/haptic.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+CFLAGS_si_haptic/haptic_mid.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+CFLAGS_si_haptic/haptic_regmap.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+CFLAGS_si_haptic/sih688x.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+CFLAGS_si_haptic/sih688x_func_config.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+CFLAGS_si_haptic/sih688x_reg.o += -I$(abspath $(src)) -DOPLUS_FEATURE_CHG_BASIC -DCONFIG_HAPTIC_FEEDBACK_MODULE=1
+
