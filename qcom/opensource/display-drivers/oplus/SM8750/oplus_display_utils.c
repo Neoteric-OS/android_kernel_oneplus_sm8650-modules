@@ -943,28 +943,32 @@ int oplus_display_panel_gamma_compensation(struct dsi_display *display)
 		if (rc) {
 			OPLUS_DSI_ERR("DSI_CMD_GAMMA_COMPENSATION reg1 replace failed\n");
 			g_gamma_regs_read_done = false;
-			return -EFAULT;
+			rc = -EFAULT;
+			break;
 		}
 		rc = oplus_panel_cmd_reg_replace_specific_row(panel, mode, DSI_CMD_GAMMA_COMPENSATION, regs2,
 				GAMMA_COMPENSATION_READ_LENGTH, 7/* rows of cmd */);
 		if (rc) {
 			OPLUS_DSI_ERR("DSI_CMD_GAMMA_COMPENSATION reg2 replace failed\n");
 			g_gamma_regs_read_done = false;
-			return -EFAULT;
+			rc = -EFAULT;
+			break;
 		}
 		rc = oplus_panel_cmd_reg_replace_specific_row(panel, mode, DSI_CMD_GAMMA_COMPENSATION, regs3,
 				GAMMA_COMPENSATION_READ_LENGTH, 9/* rows of cmd */);
 		if (rc) {
 			OPLUS_DSI_ERR("DSI_CMD_GAMMA_COMPENSATION reg3 replace failed\n");
 			g_gamma_regs_read_done = false;
-			return -EFAULT;
+			rc = -EFAULT;
+			break;
 		}
 		rc = oplus_panel_cmd_reg_replace_specific_row(panel, mode, DSI_CMD_GAMMA_COMPENSATION, regs4,
 				GAMMA_COMPENSATION_READ_LENGTH, 11/* rows of cmd */);
 		if (rc) {
 			OPLUS_DSI_ERR("DSI_CMD_GAMMA_COMPENSATION reg4 replace failed\n");
 			g_gamma_regs_read_done = false;
-			return -EFAULT;
+			rc = -EFAULT;
+			break;
 		}
 		OPLUS_DSI_INFO("display mode%d had completed gamma compensation\n", index);
 	}
@@ -1122,7 +1126,8 @@ int oplus_display_panel_A0020_gamma_compensation(struct dsi_display *display)
 		if (rc) {
 			DSI_ERR("DSI_CMD_GAMMA_COMPENSATION reg1 replace failed\n");
 			g_gamma_regs_read_done = false;
-			return -EFAULT;
+			rc = -EFAULT;
+			break;
 		}
 
 		rc = oplus_panel_cmd_reg_replace_specific_row(panel, mode, DSI_CMD_GAMMA_COMPENSATION, regs2,
@@ -1130,7 +1135,8 @@ int oplus_display_panel_A0020_gamma_compensation(struct dsi_display *display)
 		if (rc) {
 			DSI_ERR("DSI_CMD_GAMMA_COMPENSATION reg2 replace failed\n");
 			g_gamma_regs_read_done = false;
-			return -EFAULT;
+			rc = -EFAULT;
+			break;
 		}
 		OPLUS_DSI_INFO("display mode%d had completed gamma compensation\n", index);
 	}
