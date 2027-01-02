@@ -52,7 +52,7 @@ static ssize_t proc_sim_detect_read(struct file *file,
 		sim_detect_value = gpio_get_value(sim_detect_data->sim_detect);
 
 	} else {
-		char resp_data[8] = {0};
+		char __maybe_unused resp_data[8] = {0};
 		#ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
 		if (oem_qmi_common_req(MODEM_DETECT_CMD, NULL, 0, resp_data, 8)) {
 			SIMDETECT_ERR("failed to read status from modem\n");

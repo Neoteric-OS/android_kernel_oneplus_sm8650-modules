@@ -1,2 +1,9 @@
-obj-m := oplus_network_rf_cable_monitor.o
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+# END INLINE_6_12_GLUE
+
+obj-m += oplus_network_rf_cable_monitor.o
 oplus_network_rf_cable_monitor-y := oplus_rf_cable_monitor.o
+CFLAGS_oplus_rf_cable_monitor.o += -I$(abspath $(src))
+

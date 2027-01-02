@@ -1,3 +1,9 @@
-obj-m += oplus_network_esim.o
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/network/oplus_network_oem_qmi/Module.symvers
+# END INLINE_6_12_GLUE
 
-KBUILD_EXTRA_SYMBOLS=$(M)/../oplus_network_oem_qmi/Module.symvers
+obj-m += oplus_network_esim.o
+CFLAGS_oplus_network_esim.o += -I$(abspath $(src))
+

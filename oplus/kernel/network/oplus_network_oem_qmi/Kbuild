@@ -1,2 +1,9 @@
-obj-m := oplus_network_oem_qmi.o
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../../..)/scripts/inline/common.mk
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+# END INLINE_6_12_GLUE
+
+obj-m += oplus_network_oem_qmi.o
 oplus_network_oem_qmi-y := oem_qmi_client.o
+CFLAGS_oem_qmi_client.o += -I$(abspath $(src))
+
