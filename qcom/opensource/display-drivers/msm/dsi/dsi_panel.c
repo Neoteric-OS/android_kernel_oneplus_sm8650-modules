@@ -2717,6 +2717,58 @@ int dsi_panel_alloc_cmd_packets(struct dsi_panel_cmd_set *cmd,
 }
 
 #ifdef OPLUS_FEATURE_DISPLAY
+static bool oplus_pwm_legacy_cmd_fallback(enum dsi_cmd_set_type type,
+		const char **prop_name, const char **state_name)
+{
+	switch (type) {
+	case DSI_CMD_PWM_STATE_L3TOL2:
+		*prop_name = "qcom,mdss-dsi-pwm-switch-high-command";
+		*state_name = "qcom,mdss-dsi-pwm-switch-high-command-state";
+		return true;
+	case DSI_CMD_PWM_STATE_L2TOL3:
+		*prop_name = "qcom,mdss-dsi-pwm-switch-low-command";
+		*state_name = "qcom,mdss-dsi-pwm-switch-low-command-state";
+		return true;
+	case DSI_CMD_PWM_STATE_L1TOL2:
+	case DSI_CMD_PWM_SWITCH_MODE0:
+		*prop_name = "qcom,mdss-dsi-pwm-switch-1to3-command";
+		*state_name = "qcom,mdss-dsi-pwm-switch-1to3-command-state";
+		return true;
+	case DSI_CMD_PWM_STATE_L2TOL1:
+	case DSI_CMD_PWM_SWITCH_MODE1:
+	case DSI_CMD_PWM_SWITCH_MODE2:
+		*prop_name = "qcom,mdss-dsi-pwm-switch-3to1-command";
+		*state_name = "qcom,mdss-dsi-pwm-switch-3to1-command-state";
+		return true;
+	case DSI_CMD_PWM_STATE_L1TOL3:
+		*prop_name = "qcom,mdss-dsi-pwm-switch-1to18-command";
+		*state_name = "qcom,mdss-dsi-pwm-switch-1to18-command-state";
+		return true;
+	case DSI_CMD_PWM_STATE_L3TOL1:
+		*prop_name = "qcom,mdss-dsi-pwm-switch-18to1-command";
+		*state_name = "qcom,mdss-dsi-pwm-switch-18to1-command-state";
+		return true;
+	case DSI_CMD_PWM_SWITCH_MODE1_PANEL_ON:
+	case DSI_CMD_PWM_SWITCH_MODE2_PANEL_ON:
+		*prop_name = "qcom,mdss-dsi-power-on-pwm-switch-onepulse-command";
+		*state_name = "qcom,mdss-dsi-power-on-pwm-switch-onepulse-command-state";
+		return true;
+	case DSI_CMD_AOD_OFF_PWM_MODE1:
+	case DSI_CMD_AOD_OFF_PWM_MODE2:
+		*prop_name = "qcom,mdss-dsi-nolp-onepulse-command";
+		*state_name = "qcom,mdss-dsi-nolp-onepulse-command-state";
+		return true;
+	case DSI_CMD_PWM_TIMMING_SWITCH_L1:
+		*prop_name = "qcom,mdss-dsi-timming-pwm-switch-onepulse-command";
+		*state_name = "qcom,mdss-dsi-timming-pwm-switch-onepulse-command-state";
+		return true;
+	default:
+		return false;
+	}
+}
+#endif /* OPLUS_FEATURE_DISPLAY */
+
+#ifdef OPLUS_FEATURE_DISPLAY
 int dsi_panel_parse_cmd_sets_sub(struct dsi_panel_cmd_set *cmd,
 					enum dsi_cmd_set_type type,
 					struct dsi_parser_utils *utils)
@@ -2730,10 +2782,15 @@ static int dsi_panel_parse_cmd_sets_sub(struct dsi_panel_cmd_set *cmd,
 	u32 length = 0;
 	const char *data;
 	const char *state;
+	const char *prop_name = cmd_set_prop_map[type];
+	const char *state_name = cmd_set_state_map[type];
 	u32 packet_count = 0;
 
-	data = utils->get_property(utils->data, cmd_set_prop_map[type],
-			&length);
+	data = utils->get_property(utils->data, prop_name, &length);
+#ifdef OPLUS_FEATURE_DISPLAY
+	if (!data && oplus_pwm_legacy_cmd_fallback(type, &prop_name, &state_name))
+		data = utils->get_property(utils->data, prop_name, &length);
+#endif /* OPLUS_FEATURE_DISPLAY */
 	if (!data) {
 		DSI_DEBUG("%s commands not defined\n", cmd_set_prop_map[type]);
 		rc = -ENOTSUPP;
@@ -2765,7 +2822,7 @@ static int dsi_panel_parse_cmd_sets_sub(struct dsi_panel_cmd_set *cmd,
 		goto error_free_mem;
 	}
 
-	state = utils->get_property(utils->data, cmd_set_state_map[type], NULL);
+	state = utils->get_property(utils->data, state_name, NULL);
 #ifndef OPLUS_FEATURE_DISPLAY
 	if (!state || !strcmp(state, "dsi_lp_mode")) {
 		cmd->state = DSI_CMD_SET_STATE_LP;

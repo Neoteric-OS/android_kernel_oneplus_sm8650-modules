@@ -322,6 +322,61 @@ int oplus_panel_parse_pwm_config(struct dsi_panel *panel)
 
 	rc = utils->read_u32(utils->data, "oplus,pwm-switch-config", &val);
 	if (rc) {
+		if (utils->read_bool(utils->data, "oplus,pwm-switch-support")) {
+			u32 bl_thres = 1162;
+			bool onepulse = utils->read_bool(utils->data, "oplus,pwm-onepulse-support");
+			bool extend = utils->read_bool(utils->data, "oplus,pwm-switch-support-extend-mode");
+			bool wait_te = utils->read_bool(utils->data, "oplus,pwm-switch-wait-te-tx");
+
+			utils->read_u32(utils->data, "oplus,pwm-switch-backlight-threshold", &bl_thres);
+			val = OPLUS_PWM_SUPPORT | OPLUS_PWM_DBV_THRESHOLD_CMD | OPLUS_PWM_MODE0;
+			if (wait_te)
+				val |= OPLUS_PWM_DBV_THRESHOLD_CMD_WAIT_TE;
+			if (onepulse) {
+				val |= OPLUS_PWM_SWITCH_SUPPORT | OPLUS_PWM_SWITCH_CMD_SUPPORT |
+				       OPLUS_PWM_MODE1 | OPLUS_PWM_PANEL_ON_EXT_CMD |
+				       OPLUS_PWM_CMD_REPLACE | OPLUS_PWM_TIMING_SWITCH_EXT_CMD;
+				if (extend)
+					val |= OPLUS_PWM_MODE2;
+			}
+			panel->oplus_panel.pwm_params.pwm_config = val;
+			panel->oplus_panel.pwm_params.pwm_pulse_state = PWM_STATE_L2;
+			panel->oplus_panel.pwm_params.pwm_pulse_state_last = PWM_STATE_L2;
+			panel->oplus_panel.pwm_params.pwm_compatible_mode = false;
+
+			/* Mode 0: 18-pulse (<= bl_thres) + 3-pulse (> bl_thres) */
+			panel->oplus_panel.pwm_params.pwm_mode0_states[0] = PWM_STATE_L3;
+			panel->oplus_panel.pwm_params.pwm_mode0_states[1] = PWM_STATE_L2;
+			panel->oplus_panel.pwm_params.pwm_mode0_thresholds[0] = bl_thres;
+			panel->oplus_panel.pwm_params.pwm_mode0_states_count = 2;
+			panel->oplus_panel.pwm_params.pwm_mode_count = 1;
+
+			if (onepulse) {
+				/* Mode 1: 18-pulse (<= bl_thres) + 1-pulse (> bl_thres) */
+				panel->oplus_panel.pwm_params.pwm_mode1_states[0] = PWM_STATE_L3;
+				panel->oplus_panel.pwm_params.pwm_mode1_states[1] = PWM_STATE_L1;
+				panel->oplus_panel.pwm_params.pwm_mode1_thresholds[0] = bl_thres;
+				panel->oplus_panel.pwm_params.pwm_mode1_states_count = 2;
+				panel->oplus_panel.pwm_params.pwm_mode1_cmd_replace_map[0][0] = DSI_CMD_SET_NOLP;
+				panel->oplus_panel.pwm_params.pwm_mode1_cmd_replace_map[1][0] = DSI_CMD_AOD_OFF_PWM_MODE1;
+				panel->oplus_panel.pwm_params.pwm_mode1_cmd_replace_map_count = 1;
+				panel->oplus_panel.pwm_params.pwm_mode_count = 2;
+			}
+			if (onepulse && extend) {
+				/* Mode 2: full-range 1-pulse across all brightness levels */
+				panel->oplus_panel.pwm_params.pwm_mode2_states[0] = PWM_STATE_L1;
+				panel->oplus_panel.pwm_params.pwm_mode2_states_count = 1;
+				panel->oplus_panel.pwm_params.pwm_mode2_cmd_replace_map[0][0] = DSI_CMD_SET_NOLP;
+				panel->oplus_panel.pwm_params.pwm_mode2_cmd_replace_map[1][0] = DSI_CMD_AOD_OFF_PWM_MODE2;
+				panel->oplus_panel.pwm_params.pwm_mode2_cmd_replace_map_count = 1;
+				panel->oplus_panel.pwm_params.pwm_mode_count = 3;
+			}
+
+			OPLUS_PWM_INFO("legacy SM8650 pwm config: 0x%x, modes=%d, bl_thres=%u\n",
+				val, panel->oplus_panel.pwm_params.pwm_mode_count, bl_thres);
+			rc = 0;
+			goto end;
+		}
 		OPLUS_PWM_ERR("failed to read oplus,pwm-switch-config, rc=%d\n", rc);
 		/* set default value to disable*/
 		panel->oplus_panel.pwm_params.pwm_config = 0x0;
@@ -1148,11 +1203,14 @@ int oplus_panel_update_pwm_pulse_lock(struct dsi_panel *panel, uint32_t mode)
 	panel->oplus_panel.pwm_params.pwm_switch_state = mode;
 	if (!oplus_panel_pwm_dbv_threshold_cmd_enabled(panel)
 		|| oplus_panel_pwm_switch_cmd_support(panel)) {
-		/* generally, doesn't need to set dbv pulse cmd if pwm pulse is changed by pwm mode switch cmd */
-		rc = get_state_by_dbv(panel, bl_lvl, &state);
+		enum PWM_STATE prev_state = panel->oplus_panel.pwm_params.pwm_pulse_state;
+		u32 cur_bl = panel->bl_config.bl_level ? panel->bl_config.bl_level : bl_lvl;
+
+		rc = get_state_by_dbv(panel, cur_bl, &state);
 		panel->oplus_panel.pwm_params.pwm_pulse_state = state;
 		panel->oplus_panel.pwm_params.pwm_pulse_state_last = state;
-		rc = oplus_panel_send_pwm_switch_dcs_unlock(panel);
+		if (prev_state != state)
+			rc = oplus_panel_send_pwm_switch_dcs_unlock(panel);
 	}
 	mutex_unlock(&panel->panel_lock);
 
