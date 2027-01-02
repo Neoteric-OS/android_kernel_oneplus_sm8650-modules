@@ -1,3 +1,15 @@
+# INLINE_6_12_GLUE
+include $(abspath $(src)/../../..)/scripts/inline/common.mk
+export CAMERA_KERNEL_ROOT ?= $(abspath $(src))
+export KERNEL_ROOT ?= $(inline-common)
+export MODNAME ?= camera
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/mmrm-driver/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/securemsm-kernel/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/qcom/opensource/synx-kernel/Module.symvers
+KBUILD_EXTRA_SYMBOLS += $(inline-root)/oplus/kernel/boot/Module.symvers
+CONFIG_SPECTRA_OPLUS := y
+# END INLINE_6_12_GLUE
+
 # SPDX-License-Identifier: GPL-2.0-only
 
 ifeq ($(CONFIG_QCOM_CAMERA_DEBUG), y)

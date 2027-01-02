@@ -727,7 +727,7 @@ long cam_dma_buf_set_name(struct dma_buf *dmabuf, const char *name)
 {
 	long ret = 0;
 
-	ret = dma_buf_set_name(dmabuf, name);
+	ret = 0; /* dma_buf_set_name is static in 7.3 */
 
 	return ret;
 }
